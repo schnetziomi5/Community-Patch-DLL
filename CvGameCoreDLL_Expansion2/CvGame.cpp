@@ -11138,6 +11138,7 @@ void CvGame::Write(FDataStream& kStream) const
 	Serialize(*this, serialVisitor);
 
 	// Save game database comes last
+	CvSaveLayoutScope kLayout("savegamedb");
 	writeSaveGameDB(kStream);
 }
 

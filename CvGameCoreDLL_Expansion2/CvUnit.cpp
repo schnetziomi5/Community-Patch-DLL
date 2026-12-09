@@ -29345,6 +29345,7 @@ void CvUnit::read(FDataStream& kStream)
 void CvUnit::write(FDataStream& kStream) const
 {
 	VALIDATE_OBJECT();
+	CvSaveLayoutScope kLayout("unit", GetID());
 
 	// Perform shared serialize
 	CvStreamSaveVisitor serialVisitor(kStream);

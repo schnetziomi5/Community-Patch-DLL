@@ -154,6 +154,7 @@ void CvDllTeam::Read(FDataStream& kStream)
 //------------------------------------------------------------------------------
 void CvDllTeam::Write(FDataStream& kStream) const
 {
+	CvSaveLayoutRoot kLayout("team", m_pTeam->GetID());
 	CvBufferedWriteStream kBuffered(kStream);
 	m_pTeam->Write(kBuffered);
 	kBuffered.Flush();

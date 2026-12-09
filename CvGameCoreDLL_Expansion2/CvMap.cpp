@@ -2224,6 +2224,7 @@ void CvMap::Serialize(Map& map, Visitor& visitor)
 			}
 			if (bSaving)
 			{
+				CvSaveLayoutScope kLayout("plot", map.plotNum(iX, iY));
 				map.plotUnchecked(iX, iY)->write(visitor.stream());
 			}
 		}

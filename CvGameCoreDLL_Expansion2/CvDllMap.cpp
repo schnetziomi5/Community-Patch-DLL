@@ -192,6 +192,7 @@ void CvDllMap::Read(FDataStream& kStream)
 //------------------------------------------------------------------------------
 void CvDllMap::Write(FDataStream& kStream) const
 {
+	CvSaveLayoutRoot kLayout("map");
 	CvBufferedWriteStream kBuffered(kStream);
 	m_pMap->Write(kBuffered);
 	kBuffered.Flush();

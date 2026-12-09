@@ -519,6 +519,7 @@ void CvDllGame::Read(FDataStream& kStream)
 //------------------------------------------------------------------------------
 void CvDllGame::Write(FDataStream& kStream) const
 {
+	CvSaveLayoutRoot kLayout("game");
 	CvBufferedWriteStream kBuffered(kStream);
 	m_pGame->Write(kBuffered);
 	kBuffered.Flush();
@@ -534,6 +535,7 @@ void CvDllGame::ReadSupportingClassData(FDataStream& kStream)
 //------------------------------------------------------------------------------
 void CvDllGame::WriteSupportingClassData(FDataStream& kStream) const
 {
+	CvSaveLayoutRoot kLayout("supporting");
 	CvBufferedWriteStream kBuffered(kStream);
 	m_pGame->WriteSupportingClassData(kBuffered);
 	kBuffered.Flush();

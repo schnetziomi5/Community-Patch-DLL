@@ -351,6 +351,7 @@ void CvDllPlayer::Read(FDataStream& kStream)
 //------------------------------------------------------------------------------
 void CvDllPlayer::Write(FDataStream& kStream) const
 {
+	CvSaveLayoutRoot kLayout("player", m_pPlayer->GetID());
 	CvBufferedWriteStream kBuffered(kStream);
 	m_pPlayer->Write(kBuffered);
 	kBuffered.Flush();

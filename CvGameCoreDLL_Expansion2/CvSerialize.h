@@ -19,6 +19,11 @@
 #include <sstream>
 #include "CvGlobals.h"
 
+#include "CvSaveLayout.h"
+
+extern "C" void* _ReturnAddress(void);
+#pragma intrinsic(_ReturnAddress)
+
 // Shared empty string
 extern const std::string EmptyString;
 
@@ -30,22 +35,41 @@ public:
 		: m_stream(stream)
 	{}
 
+	// Each item is a section of the save layout log (CvSaveLayout.h) while it records.
 	template<typename T>
 	inline void operator()(const T& value)
 	{
-		m_stream << value;
+		if (CvSaveLayout::isRecording() && CvSaveLayout::enter(NULL, -1, _ReturnAddress(), false))
+		{
+			m_stream << value;
+			CvSaveLayout::leave();
+		}
+		else
+			m_stream << value;
 	}
 
 	template<typename To, typename From>
 	inline void as(const From& value)
 	{
-		m_stream << static_cast<To>(value);
+		if (CvSaveLayout::isRecording() && CvSaveLayout::enter(NULL, -1, _ReturnAddress(), false))
+		{
+			m_stream << static_cast<To>(value);
+			CvSaveLayout::leave();
+		}
+		else
+			m_stream << static_cast<To>(value);
 	}
 
 	template<typename T>
 	inline CvStreamSaveVisitor& operator<<(const T& value)
 	{
-		m_stream << value;
+		if (CvSaveLayout::isRecording() && CvSaveLayout::enter(NULL, -1, _ReturnAddress(), false))
+		{
+			m_stream << value;
+			CvSaveLayout::leave();
+		}
+		else
+			m_stream << value;
 		return *this;
 	}
 

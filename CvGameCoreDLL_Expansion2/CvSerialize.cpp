@@ -122,3 +122,146 @@ std::string CvSyncVarDebugDump(const ICvSyncVar& var, const std::vector<std::pai
 	}
 	return result;
 }
+
+//------------------------------------------------------------------------------
+// Save layout log (see CvSaveLayout.h)
+
+// The DLL's own load address, to log call sites as offsets into the DLL.
+extern "C" IMAGE_DOS_HEADER __ImageBase;
+
+bool CvSaveLayout::s_bRecording = false;
+
+namespace
+{
+	struct SaveLayoutSection
+	{
+		std::string strPath; // empty for sections deeper than the log depth
+		unsigned int uStart; // offset in s_saveLayoutData
+		unsigned int uUnnamedChildren;
+		const void* pCallSite;
+	};
+
+	// VP_SAVE_LAYOUT_LOG, read once: -1 not read yet, 0 off, else the deepest level that is logged.
+	int s_iSaveLayoutDepth = -1;
+	std::vector<SaveLayoutSection> s_saveLayoutStack;
+	std::vector<unsigned char> s_saveLayoutData; // the current root's data
+	FILE* s_pSaveLayoutLog = NULL;
+
+	int SaveLayoutDepth()
+	{
+		if (s_iSaveLayoutDepth < 0)
+		{
+			char szValue[16];
+			DWORD dwLen = GetEnvironmentVariableA("VP_SAVE_LAYOUT_LOG", szValue, _countof(szValue));
+			int iDepth = (dwLen > 0 && dwLen < _countof(szValue)) ? atoi(szValue) : 0;
+			s_iSaveLayoutDepth = iDepth > 0 ? iDepth : 0;
+		}
+		return s_iSaveLayoutDepth;
+	}
+
+	// Opens Logs\SaveLayout.log (next to the cache folder) once per session. Written directly rather than through
+	// the log manager so that it does not depend on the game's logging switch.
+	bool OpenSaveLayoutLog()
+	{
+		if (s_pSaveLayoutLog)
+			return true;
+		const char* szCacheFolder = gDLL ? gDLL->GetCacheFolderPath() : NULL;
+		if (!szCacheFolder || szCacheFolder[0] == '\0')
+			return false;
+		std::string strPath(szCacheFolder);
+		// Drop the trailing separator, then the "cache" component.
+		while (!strPath.empty() && (strPath[strPath.size() - 1] == '\\' || strPath[strPath.size() - 1] == '/'))
+			strPath.erase(strPath.size() - 1);
+		while (!strPath.empty() && strPath[strPath.size() - 1] != '\\' && strPath[strPath.size() - 1] != '/')
+			strPath.erase(strPath.size() - 1);
+		strPath += "Logs\\SaveLayout.log";
+		wchar_t wszPath[MAX_PATH * 2];
+		if (MultiByteToWideChar(CP_UTF8, 0, strPath.c_str(), -1, wszPath, _countof(wszPath)) <= 0
+			|| _wfopen_s(&s_pSaveLayoutLog, wszPath, L"w") != 0)
+			s_pSaveLayoutLog = NULL;
+		return s_pSaveLayoutLog != NULL;
+	}
+}
+
+void CvSaveLayout::feed(const void* pData, unsigned int uBytes)
+{
+	const unsigned char* pBytes = static_cast<const unsigned char*>(pData);
+	s_saveLayoutData.insert(s_saveLayoutData.end(), pBytes, pBytes + uBytes);
+}
+
+bool CvSaveLayout::enter(const char* szLabel, int iIndex, const void* pCallSite, bool bRoot)
+{
+	if (bRoot)
+	{
+		if (SaveLayoutDepth() <= 0)
+			return false;
+		if (!OpenSaveLayoutLog())
+			return false;
+		// A root starts afresh, also after a save that threw part way.
+		s_saveLayoutStack.clear();
+		s_saveLayoutData.clear();
+		s_bRecording = true;
+	}
+	else if (!s_bRecording)
+		return false;
+
+	SaveLayoutSection section;
+	section.uStart = (unsigned int)s_saveLayoutData.size();
+	section.uUnnamedChildren = 0;
+	section.pCallSite = pCallSite;
+
+	SaveLayoutSection* pParent = s_saveLayoutStack.empty() ? NULL : &s_saveLayoutStack.back();
+	char szName[64];
+	if (!szLabel)
+		_snprintf_s(szName, _countof(szName), _TRUNCATE, "#%u", pParent ? pParent->uUnnamedChildren++ : 0u);
+	else if (iIndex >= 0)
+		_snprintf_s(szName, _countof(szName), _TRUNCATE, "%s[%d]", szLabel, iIndex);
+	else
+		_snprintf_s(szName, _countof(szName), _TRUNCATE, "%s", szLabel);
+
+	if ((int)s_saveLayoutStack.size() <= SaveLayoutDepth())
+	{
+		if (pParent)
+			section.strPath = pParent->strPath + "/" + szName;
+		else
+			section.strPath = szName;
+	}
+
+	if (bRoot)
+		fprintf(s_pSaveLayoutLog, "# root %s turn %d\n", szName, GC.getGame().getGameTurn());
+
+	s_saveLayoutStack.push_back(section);
+	return true;
+}
+
+void CvSaveLayout::leave()
+{
+	if (s_saveLayoutStack.empty())
+		return;
+
+	const SaveLayoutSection& section = s_saveLayoutStack.back();
+	if (!section.strPath.empty())
+	{
+		const unsigned int uEnd = (unsigned int)s_saveLayoutData.size();
+		unsigned int uHash = 2166136261u; // FNV-1a 32
+		for (unsigned int i = section.uStart; i < uEnd; ++i)
+		{
+			uHash ^= s_saveLayoutData[i];
+			uHash *= 16777619u;
+		}
+
+		char szSite[16] = "-";
+		if (section.pCallSite)
+			_snprintf_s(szSite, _countof(szSite), _TRUNCATE, "%08X", (unsigned int)((const char*)section.pCallSite - (const char*)&__ImageBase));
+
+		fprintf(s_pSaveLayoutLog, "%s\t%u\t%u\t%08X\t%s\n", section.strPath.c_str(), section.uStart, uEnd - section.uStart, uHash, szSite);
+	}
+
+	s_saveLayoutStack.pop_back();
+	if (s_saveLayoutStack.empty())
+	{
+		s_bRecording = false;
+		std::vector<unsigned char>().swap(s_saveLayoutData);
+		fflush(s_pSaveLayoutLog);
+	}
+}

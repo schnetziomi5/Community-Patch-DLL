@@ -47,6 +47,9 @@ CvBufferedWriteStream::~CvBufferedWriteStream()
 
 unsigned int CvBufferedWriteStream::WriteIt(unsigned int byteCount, const void* buffer)
 {
+	if (CvSaveLayout::isRecording())
+		CvSaveLayout::feed(buffer, byteCount);
+
 	if (m_uiUsed + byteCount > BUFFERED_WRITE_STREAM_SIZE)
 	{
 		Flush();
