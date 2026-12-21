@@ -459,7 +459,7 @@ bool CvGame::init2()
 	setFinalInitialized(true);
 
 	if (MOD_EVENTS_TERRAFORMING)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingMap, TERRAFORMINGEVENT_LOAD, 0);
+		ScriptingEvents.TerraformingMap.Hook(TERRAFORMINGEVENT_LOAD, 0);
 
 	if (MOD_BALANCE_RESOURCE_MONOPOLIES)
 	{
@@ -1625,13 +1625,7 @@ void CvGame::update()
 
 	// Send a Lua event at the start of the update
 	{
-		ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-		if(pkScriptSystem)
-		{
-			CvLuaArgsHandle args;
-			bool bResult = false;
-			LuaSupport::CallHook(pkScriptSystem, "GameCoreUpdateBegin", args.get(), bResult);
-		}
+		ScriptingEvents.GameCoreUpdateBegin.Hook();
 	}
 
 	// if the game is single player, it's ok to block all processing until
@@ -1716,13 +1710,7 @@ void CvGame::update()
 
 	// Send a Lua event at the end of the update
 	{
-		ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-		if(pkScriptSystem)
-		{
-			CvLuaArgsHandle args;
-			bool bResult = false;
-			LuaSupport::CallHook(pkScriptSystem, "GameCoreUpdateEnd", args.get(), bResult);
-		}
+		ScriptingEvents.GameCoreUpdateEnd.Hook();
 	}
 }
 
@@ -2162,16 +2150,7 @@ bool CvGame::hasTurnTimerExpired(PlayerTypes playerID)
 			// RED <<<<<
 			if (MOD_EVENTS_RED_TURN)
 			{
-				ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-				if(pkScriptSystem)
-				{	
-					CvLuaArgsHandle args;
-
-					args->Push(getActivePlayer());
-
-					bool bResult = false;
-					LuaSupport::CallHook(pkScriptSystem, "TurnComplete", args.get(), bResult);
-				}
+				ScriptingEvents.TurnComplete.Hook(getActivePlayer());
 			}
 			// RED >>>>>
 
@@ -2281,16 +2260,7 @@ void CvGame::updateTestEndTurn()
 									if (MOD_EVENTS_RED_TURN)
 										// RED <<<<<
 									{
-										ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-										if (pkScriptSystem)
-										{
-											CvLuaArgsHandle args;
-
-											args->Push(getActivePlayer());
-
-											bool bResult = false;
-											LuaSupport::CallHook(pkScriptSystem, "TurnComplete", args.get(), bResult);
-										}
+										ScriptingEvents.TurnComplete.Hook(getActivePlayer());
 									}
 									// RED >>>>>
 
@@ -2344,16 +2314,7 @@ void CvGame::updateTestEndTurn()
 						if (MOD_EVENTS_RED_TURN)
 						// RED <<<<<
 						{
-							ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-							if(pkScriptSystem)
-							{	
-								CvLuaArgsHandle args;
-
-								args->Push(getActivePlayer());
-
-								bool bResult = false;
-								LuaSupport::CallHook(pkScriptSystem, "TurnComplete", args.get(), bResult);
-							}
+							ScriptingEvents.TurnComplete.Hook(getActivePlayer());
 						}
 						// RED >>>>>
 
@@ -2812,20 +2773,8 @@ void CvGame::selectionListGameNetMessage(int eMessage, int iData2, int iData3, i
 						if (MOD_EVENTS_RED_COMBAT_MISSION)
 						// RED <<<<<
 						{
-							ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-							if(pkScriptSystem && pPlot)
-							{						
-								CvLuaArgsHandle args;
-
-								args->Push(pkSelectedUnit->getOwner());
-								args->Push(pkSelectedUnit->GetID());
-								args->Push(pPlot->getX());
-								args->Push(pPlot->getY());
-								args->Push(iData2);
-
-								bool bResult = false;
-								LuaSupport::CallHook(pkScriptSystem, "PushingMissionTo", args.get(), bResult);
-							}
+							if (pPlot)
+								ScriptingEvents.PushingMissionTo.Hook(pkSelectedUnit->getOwner(), pkSelectedUnit, pPlot->getX(), pPlot->getY(), iData2);
 						}
 						// RED >>>>>
 
@@ -3736,16 +3685,7 @@ void CvGame::doControl(ControlTypes eControl)
 			if (MOD_EVENTS_RED_TURN)
 			// RED <<<<<
 			{
-				ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-				if(pkScriptSystem)
-				{	
-					CvLuaArgsHandle args;
-
-					args->Push(getActivePlayer());
-
-					bool bResult = false;
-					LuaSupport::CallHook(pkScriptSystem, "TurnComplete", args.get(), bResult);
-				}
+				ScriptingEvents.TurnComplete.Hook(getActivePlayer());
 			}
 			// RED >>>>>
 
@@ -3775,16 +3715,7 @@ void CvGame::doControl(ControlTypes eControl)
 			if (MOD_EVENTS_RED_TURN)
 			// RED <<<<<
 			{
-				ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-				if(pkScriptSystem)
-				{	
-					CvLuaArgsHandle args;
-
-					args->Push(getActivePlayer());
-
-					bool bResult = false;
-					LuaSupport::CallHook(pkScriptSystem, "TurnComplete", args.get(), bResult);
-				}
+				ScriptingEvents.TurnComplete.Hook(getActivePlayer());
 			}
 			// RED >>>>>
 
@@ -5626,23 +5557,7 @@ bool CvGame::circumnavigationAvailable() const
 /// Message from UI to gameplay about something that should happen with regards to diplomacy
 void CvGame::DoFromUIDiploEvent(FromUIDiploEventTypes eEvent, PlayerTypes eAIPlayer, int iArg1, int iArg2)
 {
-	if (MOD_EVENTS_DIPLO_EVENTS)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_UiDiploEvent, eEvent, eAIPlayer, iArg1, iArg2);
-	else
-	{
-		ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-		if(pkScriptSystem)
-		{
-			CvLuaArgsHandle args;
-			args->Push(eEvent);
-			args->Push(eAIPlayer);
-			args->Push(iArg1);
-			args->Push(iArg2);
-
-			bool bResult = false;
-			LuaSupport::CallHook(pkScriptSystem, "UiDiploEvent", args.get(), bResult);
-		}
-	}
+	ScriptingEvents.UiDiploEvent.Hook(eEvent, eAIPlayer, iArg1, iArg2);
 
 	gDLL->sendFromUIDiploEvent(eAIPlayer, eEvent, iArg1, iArg2);
 }
@@ -9646,13 +9561,7 @@ void CvGame::testVictory()
 	bool bEndScore = false;
 
 	// Send a game event to allow a Lua script to set the victory state
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
-	{
-		CvLuaArgsHandle args;
-		bool bResult = false;
-		LuaSupport::CallHook(pkScriptSystem, "GameCoreTestVictory", args.get(), bResult);
-	}
+	ScriptingEvents.GameCoreTestVictory.Hook();
 
 	if(getVictory() != NO_VICTORY)
 	{
@@ -11096,7 +11005,7 @@ void CvGame::Write(FDataStream& kStream) const
 #ifdef EA_EVENT_GAME_SAVE // Paz - This will fire before Civ5SavedGameDatabase.db serialization into the gamesave file
 	if (m_bSavedOnce && EA_EVENT_GAME_SAVE) // But... running gDLL->GetScriptSystem on initial save causes a game hang, so skip first save
 	{
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_GameSave);
+		ScriptingEvents.GameSave.Hook();
 	}
 #endif
 	// Save header information
