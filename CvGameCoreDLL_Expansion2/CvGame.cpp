@@ -60,7 +60,6 @@ extern "C" __declspec(dllimport) long __stdcall CoCreateGuid(GUID* pguid);
 
 #include "CvDiplomacyRequests.h"
 
-#include "Legacy/CvDll/CvDllPlot.h"
 #include "CvInfosSerializationHelper.h"
 #include "CvCityManager.h"
 #include "CvPlayerManager.h"
@@ -1993,8 +1992,7 @@ void CvGame::updateSelectionList()
 		return;
 	}
 
-	CvInterfacePtr<ICvUnit1> pDllHeadSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pDllHeadSelectedUnit.get());
+	CvUnit* pkHeadSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if((pkHeadSelectedUnit == NULL) || !(pkHeadSelectedUnit->ReadyToSelect()))
 	{
@@ -2004,8 +2002,7 @@ void CvGame::updateSelectionList()
 		}
 	}
 
-	pDllHeadSelectedUnit.reset(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	pkHeadSelectedUnit = GC.UnwrapUnitPointer(pDllHeadSelectedUnit.get());
+	pkHeadSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if((pkHeadSelectedUnit == NULL) || !(pkHeadSelectedUnit->ReadyToSelect()))
 	{
@@ -2033,8 +2030,7 @@ void CvGame::updateSelectionList()
 			cycleUnits(true);
 		}
 
-		pDllHeadSelectedUnit.reset(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-		pkHeadSelectedUnit = GC.UnwrapUnitPointer(pDllHeadSelectedUnit.get());
+		pkHeadSelectedUnit = ObjectHandles::headSelectedUnit();
 
 		if(pkHeadSelectedUnit != NULL)
 		{
@@ -2058,7 +2054,7 @@ bool CvGame::hasTurnTimerExpired(PlayerTypes playerID)
 	bool isLocalPlayer = getActivePlayer() == playerID;
 	if(isOption(GAMEOPTION_END_TURN_TIMER_ENABLED) && !isPaused() && GC.getGame().getGameState() == GAMESTATE_ON)
 	{
-		ICvUserInterface2* iface = GC.GetEngineUserInterface();
+		LegacyUserInterfaceShim* iface = GC.GetEngineUserInterface();
 		if(getElapsedGameTurns() > 0)
 		{
 			if(isLocalPlayer && (!gDLL->allAICivsProcessedThisTurn() || !allUnitAIProcessed()))
@@ -2181,7 +2177,7 @@ void CvGame::updateTestEndTurn()
 	PlayerTypes activePlayerID = getActivePlayer();
 	CvPlayer& activePlayer = GET_PLAYER(activePlayerID);
 
-	ICvUserInterface2* pkIface = GC.GetEngineUserInterface();
+	LegacyUserInterfaceShim* pkIface = GC.GetEngineUserInterface();
 	if (activePlayer.isTurnActive())
 	{
 		// check notifications
@@ -2296,10 +2292,9 @@ void CvGame::updateTestEndTurn()
 		{
 			bool hasSelection = false;
 
-			CvInterfacePtr<ICvUnit1> pDllHeadSelectedUnit(pkIface->GetHeadSelectedUnit());
-			if(pDllHeadSelectedUnit)
+			if(CvUnit* pkHeadSelectedUnit = ObjectHandles::headSelectedUnit())
 			{
-				hasSelection = pDllHeadSelectedUnit->IsSelected();
+				hasSelection = pkHeadSelectedUnit->IsSelected();
 			}
 
 			if(!hasSelection && !pkIface->waitingForRemotePlayers())
@@ -2494,9 +2489,7 @@ void CvGame::cycleCities(bool bForward, bool bAdd)
 {
 	CvCity* pSelectCity = NULL;
 
-	CvInterfacePtr<ICvCity1> pHeadSelectedCity(GC.GetEngineUserInterface()->getHeadSelectedCity());
-
-	CvCity* pkHeadSelectedCity = GC.UnwrapCityPointer(pHeadSelectedCity.get());
+	CvCity* pkHeadSelectedCity = ObjectHandles::headSelectedCity();
 
 	if((pkHeadSelectedCity != NULL) && ((pkHeadSelectedCity->getTeam() == getActiveTeam()) || isDebugMode()))
 	{
@@ -2530,15 +2523,14 @@ void CvGame::cycleCities(bool bForward, bool bAdd)
 
 	if(pSelectCity != NULL)
 	{
-		CvInterfacePtr<ICvCity1> pDllSelectedCity = GC.WrapCityPointer(pSelectCity);
 		if(bAdd)
 		{
 			GC.GetEngineUserInterface()->clearSelectedCities();
-			GC.GetEngineUserInterface()->addSelectedCity(pDllSelectedCity.get());
+			gUI->addSelectedCity(ObjectHandles::handle(pSelectCity));
 		}
 		else
 		{
-			GC.GetEngineUserInterface()->selectCity(pDllSelectedCity.get());
+			gUI->selectCity(ObjectHandles::handle(pSelectCity));
 		}
 	}
 }
@@ -2547,7 +2539,7 @@ void CvGame::cycleCities(bool bForward, bool bAdd)
 void CvGame::cycleUnits(bool bClear, bool bForward, bool bWorkers)
 {
 	PlayerTypes eActivePlayer = getActivePlayer();
-	ICvUserInterface2* pUI = GC.GetEngineUserInterface();
+	LegacyUserInterfaceShim* pUI = GC.GetEngineUserInterface();
 	CvPlayerAI& theActivePlayer = GET_PLAYER(eActivePlayer);
 
 	if (MOD_AI_CONTROL_UNITS)
@@ -2556,8 +2548,7 @@ void CvGame::cycleUnits(bool bClear, bool bForward, bool bWorkers)
 		return;
 	}
 
-	CvInterfacePtr<ICvUnit1> pDllSelectedUnit(pUI->GetHeadSelectedUnit());
-	CvUnit* pCycleUnit = GC.UnwrapUnitPointer(pDllSelectedUnit.get());
+	CvUnit* pCycleUnit = ObjectHandles::headSelectedUnit();
 	if(pCycleUnit != NULL && pCycleUnit->getOwner() != eActivePlayer)
 	{
 		pCycleUnit = NULL;
@@ -2583,8 +2574,7 @@ void CvGame::cycleUnits(bool bClear, bool bForward, bool bWorkers)
 		pCycleUnit->plot()->updateCenterUnit();
 	}
 
-	pDllSelectedUnit.reset(pUI->GetHeadSelectedUnit());
-	CvUnit* pCurrentSelectedUnit = GC.UnwrapUnitPointer(pDllSelectedUnit.get());
+	CvUnit* pCurrentSelectedUnit = ObjectHandles::headSelectedUnit();
 	if((pCycleUnit != pCurrentSelectedUnit) || ((pCycleUnit != NULL) && pCycleUnit->ReadyToSelect()))
 	{
 		pUI->lookAtSelectionPlot();
@@ -2694,8 +2684,7 @@ bool CvGame::cyclePlotUnits(CvPlot* pPlot, bool bForward, bool bAuto, int iCount
 				}
 				else
 				{
-					CvInterfacePtr<ICvUnit1> pDllLoopUnit = GC.WrapUnitPointer(pLoopUnit);
-					GC.GetEngineUserInterface()->InsertIntoSelectionList(pDllLoopUnit.get(), true, false);
+					gUI->insertIntoSelectionList(ObjectHandles::handle(pLoopUnit), true, false);
 					return true;
 				}
 			}
@@ -2719,8 +2708,7 @@ void CvGame::selectionListMove(CvPlot* pPlot, bool bShift)
 		return;
 	}
 
-	CvInterfacePtr<ICvUnit1> pSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	CvUnit* pkSelectedUnit = GC.UnwrapUnitPointer(pSelectedUnit.get());
+	CvUnit* pkSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if((pkSelectedUnit == NULL) || (pkSelectedUnit->getOwner() != getActivePlayer()))
 	{
@@ -2745,12 +2733,11 @@ void CvGame::selectionListMove(CvPlot* pPlot, bool bShift)
 //	--------------------------------------------------------------------------------
 void CvGame::selectionListGameNetMessage(int eMessage, int iData2, int iData3, int iData4, int iFlags, bool bAlt, bool bShift)
 {
-	CvInterfacePtr<ICvUnit1> pSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	CvUnit* pkSelectedUnit = GC.UnwrapUnitPointer(pSelectedUnit.get());
+	CvUnit* pkSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if(pkSelectedUnit != NULL)
 	{
-		if(pkSelectedUnit->getOwner() == getActivePlayer() && !pSelectedUnit->IsBusy())
+		if(pkSelectedUnit->getOwner() == getActivePlayer() && !pkSelectedUnit->IsBusy())
 		{
 			GET_PLAYER(getActivePlayer()).GetUnitCycler().SetAnchor(*pkSelectedUnit);
 
@@ -2802,16 +2789,12 @@ void CvGame::selectionListGameNetMessage(int eMessage, int iData2, int iData3, i
 //	--------------------------------------------------------------------------------
 void CvGame::selectedCitiesGameNetMessage(int eMessage, int iData2, int iData3, int iData4, bool bOption, bool bAlt, bool bShift, bool bCtrl)
 {
-	const IDInfo* pSelectedCityNode = NULL;
-	CvCity* pSelectedCity = NULL;
+	std::vector<CvCity*> selectedCities;
+	ObjectHandles::selectedCities(selectedCities);
 
-	pSelectedCityNode = GC.GetEngineUserInterface()->headSelectedCitiesNode();
-
-	while(pSelectedCityNode != NULL)
+	for(std::vector<CvCity*>::const_iterator itCity = selectedCities.begin(); itCity != selectedCities.end(); ++itCity)
 	{
-		pSelectedCity = ::GetPlayerCity(*pSelectedCityNode);
-		pSelectedCityNode = GC.GetEngineUserInterface()->nextSelectedCitiesNode(pSelectedCityNode);
-		ASSERT(pSelectedCity);
+		CvCity* pSelectedCity = *itCity;
 
 		if(pSelectedCity != NULL)
 		{
@@ -2886,8 +2869,7 @@ void CvGame::selectUnit(CvUnit* pUnit, bool bClear, bool bToggle, bool bSound)
 	// DEBUG: Assert if UI interface is null to debug DLL call stack
 	ASSERT(GC.GetEngineUserInterface() != NULL);
 	
-	CvInterfacePtr<ICvUnit1> pOldSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	CvUnit* pkOldSelectedUnit = GC.UnwrapUnitPointer(pOldSelectedUnit.get());
+	CvUnit* pkOldSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	GC.GetEngineUserInterface()->clearSelectedCities();
 
@@ -2900,8 +2882,7 @@ void CvGame::selectUnit(CvUnit* pUnit, bool bClear, bool bToggle, bool bSound)
 
 	pUnit->IncrementFirstTimeSelected();
 
-	CvInterfacePtr<ICvUnit1> pDllUnit = GC.WrapUnitPointer(pUnit);
-	GC.GetEngineUserInterface()->InsertIntoSelectionList(pDllUnit.get(), true, bToggle, bGroup, bSound);
+	gUI->insertIntoSelectionList(ObjectHandles::handle(pUnit), true, bToggle, bGroup, bSound);
 
 	gDLL->GameplayMinimapUnitSelect(pUnit->getX(), pUnit->getY());
 
@@ -2960,8 +2941,7 @@ void CvGame::mouseoverUnit(CvUnit *pUnit, bool bEnter)
 				gDLL->TradeVisuals_DeactivatePopupRoute();
 
 				//reactivate selected unit's popup route
-				CvInterfacePtr<ICvUnit1> pSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-				pkSelectedUnit = GC.UnwrapUnitPointer(pSelectedUnit.get());
+				pkSelectedUnit = ObjectHandles::headSelectedUnit();
 				IfTradeUnit_DisplayPopupTradeRoute(pkSelectedUnit);
 			}
 		}
@@ -3012,8 +2992,7 @@ void CvGame::selectGroup(CvUnit* pUnit, bool bShift, bool bCtrl, bool bAlt) cons
 					{
 						if(bAlt || (pLoopUnit->getUnitType() == pUnit->getUnitType()))
 						{
-							CvInterfacePtr<ICvUnit1> pDllLoopUnit = GC.WrapUnitPointer(pLoopUnit);
-							GC.GetEngineUserInterface()->InsertIntoSelectionList(pDllLoopUnit.get(), true, false, bGroup, false, true);
+							gUI->insertIntoSelectionList(ObjectHandles::handle(pLoopUnit), true, false, bGroup, false, true);
 						}
 					}
 				}
@@ -3022,8 +3001,7 @@ void CvGame::selectGroup(CvUnit* pUnit, bool bShift, bool bCtrl, bool bAlt) cons
 	}
 	else
 	{
-		CvInterfacePtr<ICvUnit1> pDllUnit = GC.WrapUnitPointer(pUnit);
-		GC.GetEngineUserInterface()->selectUnit(pDllUnit.get(), !bShift, bShift, true);
+		gUI->selectUnit(ObjectHandles::handle(pUnit), !bShift, bShift, true);
 	}
 }
 
@@ -3045,8 +3023,7 @@ void CvGame::selectAll(CvPlot* pPlot) const
 
 	if(pSelectUnit != NULL)
 	{
-		CvInterfacePtr<ICvUnit1> pDllSelectUnit = GC.WrapUnitPointer(pSelectUnit);
-		GC.GetEngineUserInterface()->selectGroup(pDllSelectUnit.get(), false, false, true);
+		gUI->selectGroup(ObjectHandles::handle(pSelectUnit), false, false, true);
 	}
 }
 
@@ -3079,8 +3056,7 @@ bool CvGame::selectionListIgnoreBuildingDefense()
 {
 	bool bIgnoreBuilding = false;
 	bool bAttackLandUnit = false;
-	CvInterfacePtr<ICvUnit1> pSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	CvUnit* pkSelectedUnit = GC.UnwrapUnitPointer(pSelectedUnit.get());
+	CvUnit* pkSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if(pkSelectedUnit != NULL)
 	{
@@ -3136,8 +3112,7 @@ bool CvGame::canHandleAction(int iAction, CvPlot* pPlot, bool bTestVisible)
 		return false; // XXX hack!
 	}
 
-	CvInterfacePtr<ICvUnit1> pHeadSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+	CvUnit* pkHeadSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if(pkHeadSelectedUnit != NULL)
 	{
@@ -3201,7 +3176,7 @@ void CvGame::handleAction(int iAction)
 	bAlt = gDLL->altKey();
 	bShift = false;//gDLL->shiftKey();
 
-	CvInterfacePtr<ICvUnit1> pHeadSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
+	CvUnit* pHeadSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if(!(canHandleAction(iAction)))
 	{
@@ -3222,11 +3197,11 @@ void CvGame::handleAction(int iAction)
 		{
 			if(GC.getInterfaceModeInfo((InterfaceModeTypes)pkActionInfo->getInterfaceModeType())->getSelectAll())
 			{
-				GC.GetEngineUserInterface()->selectGroup(pHeadSelectedUnit.get(), false, false, true);
+				gUI->selectGroup(ObjectHandles::handle(pHeadSelectedUnit), false, false, true);
 			}
 			else if(GC.getInterfaceModeInfo((InterfaceModeTypes)pkActionInfo->getInterfaceModeType())->getSelectType())
 			{
-				GC.GetEngineUserInterface()->selectGroup(pHeadSelectedUnit.get(), false, true, false);
+				gUI->selectGroup(ObjectHandles::handle(pHeadSelectedUnit), false, true, false);
 			}
 		}
 
@@ -3260,7 +3235,7 @@ void CvGame::handleAction(int iAction)
 						{
 							if(pHeadSelectedUnit)
 							{
-								CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+								CvUnit* pkHeadSelectedUnit = pHeadSelectedUnit;
 								CvPlot* pPlot = pkHeadSelectedUnit->plot();
 								if(pPlot != NULL)
 								{
@@ -3281,7 +3256,7 @@ void CvGame::handleAction(int iAction)
 			{
 				if(pHeadSelectedUnit)
 				{
-					CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+					CvUnit* pkHeadSelectedUnit = pHeadSelectedUnit;
 					CvPlot* pPlot = pkHeadSelectedUnit->plot();
 					if(pPlot != NULL)
 					{
@@ -3309,7 +3284,7 @@ void CvGame::handleAction(int iAction)
 		{
 			if(pHeadSelectedUnit)
 			{
-				CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+				CvUnit* pkHeadSelectedUnit = pHeadSelectedUnit;
 				if (pkHeadSelectedUnit)
 				{
 					GC.getGame().GetGameTrade()->InvalidateTradePathCache(pkHeadSelectedUnit->getOwner());
@@ -3325,7 +3300,7 @@ void CvGame::handleAction(int iAction)
 		{
 			if(pHeadSelectedUnit)
 			{
-				CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+				CvUnit* pkHeadSelectedUnit = pHeadSelectedUnit;
 				if (pkHeadSelectedUnit)
 				{
 					CvPopupInfo kPopup(BUTTONPOPUP_CHOOSE_TRADE_UNIT_NEW_HOME);
@@ -3339,7 +3314,7 @@ void CvGame::handleAction(int iAction)
 		{
 			if(pHeadSelectedUnit)
 			{
-				CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+				CvUnit* pkHeadSelectedUnit = pHeadSelectedUnit;
 				if (pkHeadSelectedUnit)
 				{
 					CvPopupInfo kPopup(BUTTONPOPUP_CHOOSE_ADMIRAL_PORT);
@@ -3443,8 +3418,7 @@ bool CvGame::canDoControl(ControlTypes eControl)
 
 	case CONTROL_CENTERONSELECTION:
 	{
-		CvInterfacePtr<ICvPlot1> pSelectionPlot(GC.GetEngineUserInterface()->getSelectionPlot());
-		if(pSelectionPlot)
+		if(ObjectHandles::selectionPlot())
 		{
 			return true;
 		}
@@ -3524,28 +3498,25 @@ void CvGame::doControl(ControlTypes eControl)
 
 	case CONTROL_SELECTYUNITTYPE:
 	{
-		CvInterfacePtr<ICvUnit1> pHeadSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-		if(pHeadSelectedUnit)
+		if(CvUnit* pHeadSelectedUnit = ObjectHandles::headSelectedUnit())
 		{
-			GC.GetEngineUserInterface()->selectGroup(pHeadSelectedUnit.get(), false, true, false);
+			gUI->selectGroup(ObjectHandles::handle(pHeadSelectedUnit), false, true, false);
 		}
 	}
 	break;
 
 	case CONTROL_SELECTYUNITALL:
 	{
-		CvInterfacePtr<ICvUnit1> pHeadSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-		if(pHeadSelectedUnit)
+		if(CvUnit* pHeadSelectedUnit = ObjectHandles::headSelectedUnit())
 		{
-			GC.GetEngineUserInterface()->selectGroup(pHeadSelectedUnit.get(), false, false, true);
+			gUI->selectGroup(ObjectHandles::handle(pHeadSelectedUnit), false, false, true);
 		}
 	}
 	break;
 
 	case CONTROL_SELECT_HEALTHY:
 	{
-		CvInterfacePtr<ICvUnit1> pHeadSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-		CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+		CvUnit* pkHeadSelectedUnit = ObjectHandles::headSelectedUnit();
 		GC.GetEngineUserInterface()->ClearSelectionList();
 		if(pkHeadSelectedUnit != NULL)
 		{
@@ -3562,8 +3533,7 @@ void CvGame::doControl(ControlTypes eControl)
 					{
 						if(pUnit->IsHurt())
 						{
-							CvInterfacePtr<ICvUnit1> pDllUnit = GC.WrapUnitPointer(pUnit);
-							GC.GetEngineUserInterface()->InsertIntoSelectionList(pDllUnit.get(), true, false, true, true, true);
+							gUI->insertIntoSelectionList(ObjectHandles::handle(pUnit), true, false, true, true, true);
 						}
 					}
 				}
@@ -3589,8 +3559,7 @@ void CvGame::doControl(ControlTypes eControl)
 		CvCity* pCapitalCity = GET_PLAYER(getActivePlayer()).getCapitalCity();
 		if(pCapitalCity != NULL)
 		{
-			CvInterfacePtr<ICvCity1> pDllCapitalCity = GC.WrapCityPointer(pCapitalCity);
-			GC.GetEngineUserInterface()->selectCity(pDllCapitalCity.get());
+			gUI->selectCity(ObjectHandles::handle(pCapitalCity));
 		}
 		GC.GetEngineUserInterface()->lookAtSelectionPlot();
 	}
@@ -3622,8 +3591,7 @@ void CvGame::doControl(ControlTypes eControl)
 
 	case CONTROL_NEXTUNIT:
 	{
-		CvInterfacePtr<ICvPlot1> pSelectionPlot(GC.GetEngineUserInterface()->getSelectionPlot());
-		CvPlot* pkSelectionPlot = GC.UnwrapPlotPointer(pSelectionPlot.get());
+		CvPlot* pkSelectionPlot = ObjectHandles::selectionPlot();
 		if(pkSelectionPlot != NULL)
 		{
 			cyclePlotUnits(pkSelectionPlot);
@@ -3633,8 +3601,7 @@ void CvGame::doControl(ControlTypes eControl)
 
 	case CONTROL_PREVUNIT:
 	{
-		CvInterfacePtr<ICvPlot1> pSelectionPlot(GC.GetEngineUserInterface()->getSelectionPlot());
-		CvPlot* pkSelectionPlot = GC.UnwrapPlotPointer(pSelectionPlot.get());
+		CvPlot* pkSelectionPlot = ObjectHandles::selectionPlot();
 		if(pkSelectionPlot != NULL)
 		{
 			cyclePlotUnits(pkSelectionPlot, false);
@@ -3656,12 +3623,12 @@ void CvGame::doControl(ControlTypes eControl)
 		// DEBUG: Assert if UI interface is null to debug DLL call stack
 		ASSERT(GC.GetEngineUserInterface() != NULL);
 		
-		ICvUserInterface2* UI = GC.GetEngineUserInterface();
-		CvInterfacePtr<ICvUnit1> pUnit(UI->getLastSelectedUnit());
+		LegacyUserInterfaceShim* UI = GC.GetEngineUserInterface();
+		CvUnit* pUnit = ObjectHandles::lastSelectedUnit();
 
 		if(pUnit)
 		{
-			UI->selectUnit(pUnit.get(), true);
+			gUI->selectUnit(ObjectHandles::handle(pUnit), true);
 			UI->lookAtSelectionPlot();
 		}
 		else
@@ -3669,7 +3636,7 @@ void CvGame::doControl(ControlTypes eControl)
 			cycleUnits(true, false);
 		}
 
-		UI->setLastSelectedUnit(NULL);
+		gUI->setLastSelectedUnit(UnitHandle::none());
 	}
 	break;
 
@@ -6234,7 +6201,7 @@ void CvGame::setActivePlayer(PlayerTypes eNewValue, bool bForceHotSeat, bool bAu
 			theMap.updateFog();
 			theMap.updateVisibility();
 
-			ICvUserInterface2* theUI = GC.GetEngineUserInterface();
+			LegacyUserInterfaceShim* theUI = GC.GetEngineUserInterface();
 			theUI->setCanEndTurn(false);
 
 			theUI->clearSelectedCities();
