@@ -1603,6 +1603,13 @@ bool ExternalPause()
 //	---------------------------------------------------------------------------
 void CvGame::update()
 {
+	Threading::UpdateScope kUpdateScope;
+	if (!kUpdateScope.acquired())
+		return;
+	// Keeps every reader out for the whole update, except where the lock is lifted (script events, the tactical AI's
+	// pauses). To be narrowed down to what readers cannot survive.
+	Threading::WriteScope kWriteScope;
+
 	g_ulTContainerCacheThread = GetCurrentThreadId(); // see TContainer::Get
 	UpdateDeferredLayout();
 

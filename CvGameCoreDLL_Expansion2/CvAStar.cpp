@@ -863,23 +863,17 @@ SPath CvAStar::GetCurrentPath(TurnCountMode eMode) const
 /// check if a stored path is still viable
 bool CvAStar::VerifyPath(const SPath& path)
 {
-	bool bHadLock = gDLL->HasGameCoreLock();
-	if(!bHadLock)
-		gDLL->GetGameCoreLock();
+	Threading::ExclusiveReadScope kLock;
 
 	//set the right config
 	if (!Configure(path.sConfig))
 	{
-		if(!bHadLock)
-			gDLL->ReleaseGameCoreLock();
 		return false;
 	}
 
 	//a single plot is always valid
 	if (path.vPlots.size()<2)
 	{
-		if(!bHadLock)
-			gDLL->ReleaseGameCoreLock();
 		return false;
 	}
 
@@ -913,8 +907,6 @@ bool CvAStar::VerifyPath(const SPath& path)
 	if (udUninitializeFunc)
 		udUninitializeFunc(m_sData,this);
 
-	if(!bHadLock)
-		gDLL->ReleaseGameCoreLock();
 	return bResult;
 }
 
@@ -3373,16 +3365,12 @@ bool CvStepFinder::Configure(const SPathFinderUserData& config)
 SPath CvPathFinder::GetPath(int iXstart, int iYstart, int iXdest, int iYdest, const SPathFinderUserData& data, TurnCountMode eMode)
 {
 	//make sure we don't call this from dll and lua at the same time
-	bool bHadLock = gDLL->HasGameCoreLock();
-	if(!bHadLock)
-		gDLL->GetGameCoreLock();
+	Threading::ExclusiveReadScope kLock;
 
 	SPath result;
 	if (Configure(data) && CvAStar::FindPathWithCurrentConfiguration(iXstart, iYstart, iXdest, iYdest))
 		result = CvAStar::GetCurrentPath(eMode);
 
-	if(!bHadLock)
-		gDLL->ReleaseGameCoreLock();
 	return result;
 }
 
@@ -3454,14 +3442,10 @@ int CvPathFinder::GetPathLengthInTurns(const CvPlot * pStartPlot, const CvPlot *
 ReachablePlots CvPathFinder::GetPlotsInReach(int iXstart, int iYstart, const SPathFinderUserData& data)
 {
 	//make sure we don't call this from dll and lua at the same time
-	bool bHadLock = gDLL->HasGameCoreLock();
-	if(!bHadLock)
-		gDLL->GetGameCoreLock();
+	Threading::ExclusiveReadScope kLock;
 
 	if (!Configure(data))
 	{
-		if(!bHadLock)
-			gDLL->ReleaseGameCoreLock();
 		return ReachablePlots();
 	}
 
@@ -3493,9 +3477,6 @@ ReachablePlots CvPathFinder::GetPlotsInReach(int iXstart, int iYstart, const SPa
 		}
 	}
 
-	if(!bHadLock)
-		gDLL->ReleaseGameCoreLock();
-
 	plots.createIndex();
 	return plots;
 }
@@ -3511,16 +3492,12 @@ ReachablePlots CvPathFinder::GetPlotsInReach(const CvPlot * pStartPlot, const SP
 map<int,SPath> CvPathFinder::GetMultiplePaths(const CvPlot* pStartPlot, vector<CvPlot*> vDestPlots, const SPathFinderUserData& data)
 {
 	//make sure we don't call this from dll and lua at the same time
-	bool bHadLock = gDLL->HasGameCoreLock();
-	if(!bHadLock)
-		gDLL->GetGameCoreLock();
+	Threading::ExclusiveReadScope kLock;
 
 	map<int,SPath> result;
 
 	if (!Configure(data) || !pStartPlot)
 	{
-		if(!bHadLock)
-			gDLL->ReleaseGameCoreLock();
 		return result;
 	}
 
@@ -3581,8 +3558,6 @@ map<int,SPath> CvPathFinder::GetMultiplePaths(const CvPlot* pStartPlot, vector<C
 		}
 	}
 
-	if(!bHadLock)
-		gDLL->ReleaseGameCoreLock();
 	return result;
 }
 

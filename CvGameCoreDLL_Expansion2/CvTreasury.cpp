@@ -591,7 +591,7 @@ int CvTreasury::CalculateTotalCosts()
 	const int iUnitCost = CalculateUnitCost();
 
 	// A master pays a share of the stored cost, so the UI must not change it
-	if (gDLL->IsGameCoreThread())
+	if (Threading::isUpdateThread())
 		m_iExpensePerTurnUnitMaintenance = iUnitCost;
 
 	int iTotalCosts = iUnitCost;
