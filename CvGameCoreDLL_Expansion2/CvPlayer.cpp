@@ -46,7 +46,6 @@
 #include "CvTypes.h"
 #include "CvEnums.h"
 
-#include "ICvDLLUserInterface.h"
 #include <sstream>
 #include <iomanip>
 #include "CvInternalGameCoreUtils.h"
@@ -34208,7 +34207,7 @@ void CvPlayer::setTurnActive(bool bNewValue, bool bDoTurn) // R: bDoTurn default
 				OutputDebugString(infoStream.str().c_str());
 			*/
 
-			DLLUI->PublishPlayerTurnStatus(DLLUIClass::TURN_START, GetID());
+			DLLUI->PublishPlayerTurnStatus(TurnStatus::TURN_START, GetID());
 
 			if(bDoTurn)
 			{
@@ -34360,7 +34359,7 @@ void CvPlayer::setTurnActive(bool bNewValue, bool bDoTurn) // R: bDoTurn default
 				ScriptingEvents.PlayerEndTurnCompleted.Hook(GetID());
 			}
 
-			DLLUI->PublishPlayerTurnStatus(DLLUIClass::TURN_END, GetID());
+			DLLUI->PublishPlayerTurnStatus(TurnStatus::TURN_END, GetID());
 		}
 	}
 	else
