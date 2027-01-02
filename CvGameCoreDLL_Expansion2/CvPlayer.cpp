@@ -1615,6 +1615,20 @@ void CvPlayer::reset(PlayerTypes eID, bool bConstructorCall)
 	// tutorial info
 	m_bEverPoppedGoody = false;
 
+	// Players are reused for the next game in the same process
+	m_iTotalArtsyAid = 0;
+	m_iFreeSpecialist = 0;
+	m_bEverTrainedBuilder = false;
+	m_iFractionOriginalCapitalsUnderControl = 0;
+	m_iAvgUnitExp100 = 0;
+	m_vResourcesNotForSale.clear();
+	m_refuseOpenBordersTrade = false;
+	m_refuseEmbassyTrade = false;
+	m_refuseDefensivePactTrade = false;
+	m_refuseBrokeredWarTrade = false;
+	m_refuseBrokeredPeaceTrade = false;
+	m_refuseResearchAgreementTrade = false;
+
 	// lazy update scheme ...
 	m_iPlotFoundValuesUpdateTurn = -1;
 
