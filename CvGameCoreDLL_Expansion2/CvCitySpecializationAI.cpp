@@ -8,17 +8,12 @@
 
 #include "CvGameCoreDLLPCH.h"
 #include "CvCitySpecializationAI.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvGrandStrategyAI.h"
 #include "CvEconomicAI.h"
 #include "CvMilitaryAI.h"
-#include "CvEnumSerialization.h"
 #include "CvWonderProductionAI.h"
 #include "cvStopWatch.h"
-
-// must be included after all other headers
-#include "LintFree.h"
 
 
 

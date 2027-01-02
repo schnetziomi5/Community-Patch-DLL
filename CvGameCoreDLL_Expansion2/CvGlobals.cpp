@@ -12,12 +12,10 @@
 #include "CvGameCoreDLLPCH.h"
 #include "CvGlobals.h"
 #include "CvRandom.h"
-#include "ICvDLLUserInterface.h"
 #include "CvMap.h"
 #include "CvPlayerAI.h"
 #include "CvTeam.h"
 #include "CvInfos.h"
-#include "ICvDLLUtility.h"
 #include "CvGameTextMgr.h"
 #include "CvDiplomacyAI.h"
 #include "CvEconomicAI.h"
@@ -30,18 +28,8 @@
 #include "cvStopWatch.h"
 #include "CvReplayInfo.h"
 #include "CvTypes.h"
-#include "FCrc32.h"
 
-#include "CvDllDatabaseUtility.h"
-#include "CvDllScriptSystemUtility.h"
 
-#include "CvDllCity.h"
-#include "CvDllDeal.h"
-#include "CvDllContext.h"
-#include "CvDllPlayer.h"
-#include "CvDllPlot.h"
-#include "CvDllRandom.h"
-#include "CvDllUnit.h"
 
 #ifdef WIN32
 // CURRENT_GAMECORE_VERSION is needed by CustomFilter's crashes.log report even
@@ -51,9 +39,6 @@
 #include <dbghelp.h>
 #endif // defined(MOD_DEBUG_MINIDUMP)
 #endif // WIN32
-
-// must be included after all other headers
-#include "LintFree.h"
 
 template <class T>
 void deleteInfoArray(std::vector<T*>& array)
@@ -66,16 +51,63 @@ void deleteInfoArray(std::vector<T*>& array)
 	array.clear();
 }
 
+// CRC-32 (polynomial 0xEDB88320, the zlib table) without the final inversion, as FirePlace's FCRC::Calc computed it:
+// VPCrc32(s) == ~crc32(s). Its values are hard-coded in enums (NOTIFICATION_*, ...), saved in savegames and shared with
+// the exe and the UI, so they must never change.
+static const uint s_auiCrc32Table[256] =
+{
+	0x00000000, 0x77073096, 0xEE0E612C, 0x990951BA, 0x076DC419, 0x706AF48F, 0xE963A535, 0x9E6495A3,
+	0x0EDB8832, 0x79DCB8A4, 0xE0D5E91E, 0x97D2D988, 0x09B64C2B, 0x7EB17CBD, 0xE7B82D07, 0x90BF1D91,
+	0x1DB71064, 0x6AB020F2, 0xF3B97148, 0x84BE41DE, 0x1ADAD47D, 0x6DDDE4EB, 0xF4D4B551, 0x83D385C7,
+	0x136C9856, 0x646BA8C0, 0xFD62F97A, 0x8A65C9EC, 0x14015C4F, 0x63066CD9, 0xFA0F3D63, 0x8D080DF5,
+	0x3B6E20C8, 0x4C69105E, 0xD56041E4, 0xA2677172, 0x3C03E4D1, 0x4B04D447, 0xD20D85FD, 0xA50AB56B,
+	0x35B5A8FA, 0x42B2986C, 0xDBBBC9D6, 0xACBCF940, 0x32D86CE3, 0x45DF5C75, 0xDCD60DCF, 0xABD13D59,
+	0x26D930AC, 0x51DE003A, 0xC8D75180, 0xBFD06116, 0x21B4F4B5, 0x56B3C423, 0xCFBA9599, 0xB8BDA50F,
+	0x2802B89E, 0x5F058808, 0xC60CD9B2, 0xB10BE924, 0x2F6F7C87, 0x58684C11, 0xC1611DAB, 0xB6662D3D,
+	0x76DC4190, 0x01DB7106, 0x98D220BC, 0xEFD5102A, 0x71B18589, 0x06B6B51F, 0x9FBFE4A5, 0xE8B8D433,
+	0x7807C9A2, 0x0F00F934, 0x9609A88E, 0xE10E9818, 0x7F6A0DBB, 0x086D3D2D, 0x91646C97, 0xE6635C01,
+	0x6B6B51F4, 0x1C6C6162, 0x856530D8, 0xF262004E, 0x6C0695ED, 0x1B01A57B, 0x8208F4C1, 0xF50FC457,
+	0x65B0D9C6, 0x12B7E950, 0x8BBEB8EA, 0xFCB9887C, 0x62DD1DDF, 0x15DA2D49, 0x8CD37CF3, 0xFBD44C65,
+	0x4DB26158, 0x3AB551CE, 0xA3BC0074, 0xD4BB30E2, 0x4ADFA541, 0x3DD895D7, 0xA4D1C46D, 0xD3D6F4FB,
+	0x4369E96A, 0x346ED9FC, 0xAD678846, 0xDA60B8D0, 0x44042D73, 0x33031DE5, 0xAA0A4C5F, 0xDD0D7CC9,
+	0x5005713C, 0x270241AA, 0xBE0B1010, 0xC90C2086, 0x5768B525, 0x206F85B3, 0xB966D409, 0xCE61E49F,
+	0x5EDEF90E, 0x29D9C998, 0xB0D09822, 0xC7D7A8B4, 0x59B33D17, 0x2EB40D81, 0xB7BD5C3B, 0xC0BA6CAD,
+	0xEDB88320, 0x9ABFB3B6, 0x03B6E20C, 0x74B1D29A, 0xEAD54739, 0x9DD277AF, 0x04DB2615, 0x73DC1683,
+	0xE3630B12, 0x94643B84, 0x0D6D6A3E, 0x7A6A5AA8, 0xE40ECF0B, 0x9309FF9D, 0x0A00AE27, 0x7D079EB1,
+	0xF00F9344, 0x8708A3D2, 0x1E01F268, 0x6906C2FE, 0xF762575D, 0x806567CB, 0x196C3671, 0x6E6B06E7,
+	0xFED41B76, 0x89D32BE0, 0x10DA7A5A, 0x67DD4ACC, 0xF9B9DF6F, 0x8EBEEFF9, 0x17B7BE43, 0x60B08ED5,
+	0xD6D6A3E8, 0xA1D1937E, 0x38D8C2C4, 0x4FDFF252, 0xD1BB67F1, 0xA6BC5767, 0x3FB506DD, 0x48B2364B,
+	0xD80D2BDA, 0xAF0A1B4C, 0x36034AF6, 0x41047A60, 0xDF60EFC3, 0xA867DF55, 0x316E8EEF, 0x4669BE79,
+	0xCB61B38C, 0xBC66831A, 0x256FD2A0, 0x5268E236, 0xCC0C7795, 0xBB0B4703, 0x220216B9, 0x5505262F,
+	0xC5BA3BBE, 0xB2BD0B28, 0x2BB45A92, 0x5CB36A04, 0xC2D7FFA7, 0xB5D0CF31, 0x2CD99E8B, 0x5BDEAE1D,
+	0x9B64C2B0, 0xEC63F226, 0x756AA39C, 0x026D930A, 0x9C0906A9, 0xEB0E363F, 0x72076785, 0x05005713,
+	0x95BF4A82, 0xE2B87A14, 0x7BB12BAE, 0x0CB61B38, 0x92D28E9B, 0xE5D5BE0D, 0x7CDCEFB7, 0x0BDBDF21,
+	0x86D3D2D4, 0xF1D4E242, 0x68DDB3F8, 0x1FDA836E, 0x81BE16CD, 0xF6B9265B, 0x6FB077E1, 0x18B74777,
+	0x88085AE6, 0xFF0F6A70, 0x66063BCA, 0x11010B5C, 0x8F659EFF, 0xF862AE69, 0x616BFFD3, 0x166CCF45,
+	0xA00AE278, 0xD70DD2EE, 0x4E048354, 0x3903B3C2, 0xA7672661, 0xD06016F7, 0x4969474D, 0x3E6E77DB,
+	0xAED16A4A, 0xD9D65ADC, 0x40DF0B66, 0x37D83BF0, 0xA9BCAE53, 0xDEBB9EC5, 0x47B2CF7F, 0x30B5FFE9,
+	0xBDBDF21C, 0xCABAC28A, 0x53B39330, 0x24B4A3A6, 0xBAD03605, 0xCDD70693, 0x54DE5729, 0x23D967BF,
+	0xB3667A2E, 0xC4614AB8, 0x5D681B02, 0x2A6F2B94, 0xB40BBE37, 0xC30C8EA1, 0x5A05DF1B, 0x2D02EF8D,
+};
+
+static uint VPCrc32(const void* pData, size_t uiBytes, uint uiCrc = 0xFFFFFFFFu)
+{
+	const unsigned char* pBytes = static_cast<const unsigned char*>(pData);
+	for(size_t i = 0; i < uiBytes; ++i)
+		uiCrc = s_auiCrc32Table[(uiCrc ^ pBytes[i]) & 0xFF] ^ (uiCrc >> 8);
+	return uiCrc;
+}
+
 // Calculates a hash value for the string
 uint FStringHash(LPCWSTR pszStr)
 {
-	int len = (pszStr ? (int)wcslen(pszStr) : 0);
-	return (g_CRC32.Calc((void*)pszStr, len * sizeof(wchar)));
+	size_t len = (pszStr ? wcslen(pszStr) : 0);
+	return VPCrc32(pszStr, len * sizeof(wchar));
 }
 uint FStringHash(LPCSTR pszStr)
 {
-	int len = (pszStr ? (int)strlen(pszStr) : 0);
-	return (g_CRC32.Calc((void*)pszStr, len * sizeof(char)));
+	size_t len = (pszStr ? strlen(pszStr) : 0);
+	return VPCrc32(pszStr, len * sizeof(char));
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1975,22 +2007,10 @@ CvGlobals::CvGlobals() :
 	GD_INT_INIT(PRISONERS_OF_WAR_PROMOTION, -1),
 	GD_INT_INIT(MORALE_PROMOTION, -1),
 	GD_INT_INIT(UNITCOMBAT_MOUNTED, -1),
-	m_bGraphicsInitialized(false),
 	m_bDLLProfiler(false),
 	m_bTutorialDisabled(false),
-	m_bLogging(false),
-	m_iRandLogging(0),
 	m_bSynchLogging(false),
-	m_bAILogging(false),
-	m_bAIPerfLogging(false),
-	m_bBuilderAILogging(false),
-	m_bPlayerAndCityAILogSplit(false),
-	m_bTutorialLogging(false),
-	m_bTutorialDebugging(false),
-	m_bAllowRClickMovementWhileCameraScrolling(false),
-	m_bPostTurnAutosaves(false),
 	m_bOverwriteLogs(false),
-	m_bOutOfSyncDebuggingEnabled(false),
 	m_iNewPlayers(0),
 	m_bZoomOut(false),
 	m_bZoomIn(false),
@@ -2027,9 +2047,7 @@ CvGlobals::CvGlobals() :
 	m_pCorporations(NULL),
 	m_pContracts(NULL),
 	m_saveVersion(SAVE_VERSION_LATEST),
-	m_gameDataHash(),
-	m_pDLL(NULL),
-	m_pEngineUI(NULL)
+	m_gameDataHash()
 {
 }
 
@@ -2048,6 +2066,37 @@ PlayerTypes GetCurrentPlayer()
 			return (PlayerTypes)i;
 	}
 	return NO_PLAYER;
+}
+
+// The installer's names for the builds: "43 Civ" for 43, no prefix for the standard 22
+static CvString MajorCivBuildName(int iMaxMajorCivs)
+{
+	if (iMaxMajorCivs == 22)
+		return "the standard version (22 major civilizations)";
+	if (iMaxMajorCivs == 43)
+		return "the 43 Civ version (43 major civilizations)";
+	return CvString::format("a version for %d major civilizations", iMaxMajorCivs);
+}
+
+void ReportMajorCivCountMismatch(bool bSave, int iOtherMaxMajorCivs)
+{
+	const CvString strThis = MajorCivBuildName(MAX_MAJOR_CIVS);
+	CvString strText;
+	if (!bSave)
+		strText = CvString::format("The host plays %s, but this game runs %s, so it cannot join this game.\n\n"
+			"Join with the same version as the host.", MajorCivBuildName(iOtherMaxMajorCivs).c_str(), strThis.c_str());
+	else if (iOtherMaxMajorCivs < 0)
+		strText = CvString::format("This save was made with an older version of the mod, which this game, running %s, cannot load.\n\n"
+			"Load the save with the version that made it. The game will now close.", strThis.c_str());
+	else
+		strText = CvString::format("This save was made with %s, but this game runs %s, which cannot load it.\n\n"
+			"Load the save with the version that made it. The game will now close.", MajorCivBuildName(iOtherMaxMajorCivs).c_str(), strThis.c_str());
+
+	CUSTOMLOG("%s", strText.c_str());
+	if (bSave)
+		gEngine->exitGame(strText.c_str());
+	else
+		gEngine->showError(strText.c_str());
 }
 
 #ifdef WIN32
@@ -2176,50 +2225,16 @@ static bool IsAbsoluteWidePath(const wchar_t* wszPath)
 		|| (wszPath[0] == L'\\' && wszPath[1] == L'\\');
 }
 
-// Full path of the user's config.ini (My Games\Sid Meier's Civilization 5\config.ini).
-// The EXE resolves My Games through the shell's Documents folder, so this follows
-// per-user profiles and USERPROFILE overrides.
+// Full path of the user's config.ini (My Games\Sid Meier's Civilization 5\config.ini), empty if unknown.
 static bool GetUserConfigIniPath(wchar_t* wszPath, size_t cchPath)
 {
-	// The cache folder is "<My Games>\Sid Meier's Civilization 5\cache\" in UTF-8
-	// (CvGame appends Civ5SavedGameDatabase.db to it directly); config.ini sits in
-	// its parent. The EXE sets the path before it hands gDLL to CvGlobals::init.
-	const char* szCacheFolder = gDLL ? gDLL->GetCacheFolderPath() : NULL;
-	if (szCacheFolder && szCacheFolder[0] != '\0' && MultiByteToWideChar(CP_UTF8, 0, szCacheFolder, -1, wszPath, (int)cchPath) > 0)
+	const char* szPath = gEngineSafe->getPath(ENGINE_PATH_USER_CONFIG_INI);
+	if (szPath[0] == '\0' || MultiByteToWideChar(CP_UTF8, 0, szPath, -1, wszPath, (int)cchPath) <= 0 || !IsAbsoluteWidePath(wszPath))
 	{
-		size_t iLen = wcslen(wszPath);
-		// Drop the trailing separator, then the "cache" component.
-		while (iLen > 0 && (wszPath[iLen - 1] == L'\\' || wszPath[iLen - 1] == L'/'))
-			iLen--;
-		while (iLen > 0 && wszPath[iLen - 1] != L'\\' && wszPath[iLen - 1] != L'/')
-			iLen--;
-		if (iLen > 0)
-		{
-			wszPath[iLen] = L'\0';
-			if (wcscat_s(wszPath, cchPath, L"config.ini") == 0 && IsAbsoluteWidePath(wszPath) && GetFileAttributesW(wszPath) != INVALID_FILE_ATTRIBUTES)
-				return true;
-		}
-	}
-
-	// Fallback: Documents\My Games\... (where the EXE looks), resolved at runtime so
-	// the DLL needs no shell headers (the EXE has shell32 loaded already).
-	typedef HRESULT (WINAPI *SHGetFolderPathWFn)(HWND, int, HANDLE, DWORD, LPWSTR);
-	const int iCSIDL_PERSONAL = 0x0005;
-	bool bFound = false;
-	HMODULE hShell32 = LoadLibraryA("shell32.dll");
-	if (hShell32)
-	{
-		SHGetFolderPathWFn pfnSHGetFolderPathW = (SHGetFolderPathWFn)GetProcAddress(hShell32, "SHGetFolderPathW");
-		wchar_t wszDocuments[MAX_PATH];
-		bFound = pfnSHGetFolderPathW && SUCCEEDED(pfnSHGetFolderPathW(NULL, iCSIDL_PERSONAL, NULL, 0, wszDocuments))
-			&& _snwprintf_s(wszPath, cchPath, _TRUNCATE, L"%s\\My Games\\Sid Meier's Civilization 5\\config.ini", wszDocuments) > 0
-			&& IsAbsoluteWidePath(wszPath);
-		FreeLibrary(hShell32);
-	}
-
-	if (!bFound)
 		wszPath[0] = L'\0';
-	return bFound;
+		return false;
+	}
+	return true;
 }
 
 // Checks one opt-out's three sources in order. On a hit, writes a description
@@ -2394,6 +2409,297 @@ static void ReadCrashLogDir(const wchar_t* wszIniPath)
 	OutputDebugStringA(szMsg);
 }
 
+static bool IsLogsArchiveFolderName(const wchar_t* wszName)
+{
+	// "YYYY-MM-DD_HH-MM-SS": only folders with this exact form are ever deleted.
+	static const wchar_t* const wszForm = L"0000-00-00_00-00-00";
+	if (wcslen(wszName) != wcslen(wszForm))
+		return false;
+	for (size_t i = 0; wszForm[i] != L'\0'; ++i)
+	{
+		if (wszForm[i] == L'0' ? (wszName[i] < L'0' || wszName[i] > L'9') : wszName[i] != wszForm[i])
+			return false;
+	}
+	return true;
+}
+
+static void DeleteLogsArchiveFolder(const wchar_t* wszArchiveRoot, const wchar_t* wszName)
+{
+	wchar_t wszFolder[MAX_PATH];
+	wchar_t wszPattern[MAX_PATH];
+	if (_snwprintf_s(wszFolder, _countof(wszFolder), _TRUNCATE, L"%s\\%s", wszArchiveRoot, wszName) < 0
+		|| _snwprintf_s(wszPattern, _countof(wszPattern), _TRUNCATE, L"%s\\*", wszFolder) < 0)
+		return;
+
+	WIN32_FIND_DATAW kFind;
+	HANDLE hFind = FindFirstFileW(wszPattern, &kFind);
+	if (hFind != INVALID_HANDLE_VALUE)
+	{
+		do
+		{
+			if (!(kFind.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+			{
+				wchar_t wszFile[MAX_PATH];
+				if (_snwprintf_s(wszFile, _countof(wszFile), _TRUNCATE, L"%s\\%s", wszFolder, kFind.cFileName) >= 0)
+					DeleteFileW(wszFile);
+			}
+		} while (FindNextFileW(hFind, &kFind));
+		FindClose(hFind);
+	}
+	RemoveDirectoryW(wszFolder);
+}
+
+// Copies of the log files, kept per game session, so that a bug report can
+// still include them after the game was started again: the game empties most
+// of its log files at startup, before any mod is loaded, so only the session
+// that wrote them can save them. Opt in with [Vox Populi] KeepLogs = N in the
+// user's config.ini (N = sessions to keep; 0, the default, = off). Each game
+// session gets a folder next to Logs:
+//   My Games\Sid Meier's Civilization 5\LogsArchive\<session start time>\
+// Each copy pass appends what the log files gained since the previous pass, so
+// it costs about as much disk writing as the logging itself. Passes run when
+// the DLL loads, at the start of every turn, when the DLL unloads, and after a
+// crash; a game that hangs or is killed keeps everything up to its last turn.
+static wchar_t g_wszLogsDir[MAX_PATH] = L"";
+static wchar_t g_wszLogsArchiveDir[MAX_PATH] = L""; // this session's folder; empty = off
+static FILETIME g_ftSessionStart;
+// One pass at a time: the thread running a pass, else 0.
+static volatile LONG g_lLogsCopyThread = 0;
+static char g_aLogsCopyBuffer[64 * 1024];
+
+// One file in Logs. Both handles stay open for the whole session: opening a
+// file that changed since it was last opened can make a virus scanner read all
+// of it again, which made every pass over a late game's logs take seconds.
+struct LogCopy
+{
+	std::wstring strName;
+	HANDLE hSource; // shares reading, writing and deleting: the game's own writes and recreations are unaffected
+	HANDLE hCopy;   // INVALID_HANDLE_VALUE until the file is written in this session
+};
+static std::vector<LogCopy> g_aLogCopies; // sorted by name, case-insensitive
+
+static bool LogCopyNameLess(const LogCopy& kCopy, const wchar_t* wszName)
+{
+	return _wcsicmp(kCopy.strName.c_str(), wszName) < 0;
+}
+
+static HANDLE OpenLogFile(const wchar_t* wszFolder, const wchar_t* wszName, bool bCopy)
+{
+	wchar_t wszPath[MAX_PATH];
+	if (_snwprintf_s(wszPath, _countof(wszPath), _TRUNCATE, L"%s\\%s", wszFolder, wszName) < 0)
+		return INVALID_HANDLE_VALUE;
+	if (bCopy)
+		return CreateFileW(wszPath, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	return CreateFileW(wszPath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+}
+
+// Makes the copy match the source: appends what the source gained, or copies
+// it again from the start if it was emptied or recreated meanwhile.
+static void CopyNewLogData(HANDLE hSource, HANDLE hCopy)
+{
+	LARGE_INTEGER iSourceSize, iCopySize;
+	if (!GetFileSizeEx(hSource, &iSourceSize) || !GetFileSizeEx(hCopy, &iCopySize) || iSourceSize.QuadPart == iCopySize.QuadPart)
+		return;
+
+	LONGLONG iStart = iCopySize.QuadPart;
+	if (iSourceSize.QuadPart < iCopySize.QuadPart)
+		iStart = 0;
+	else if (iCopySize.QuadPart > 0)
+	{
+		// A recreated file that grew past the old copy: its first bytes differ.
+		char aSourceHead[64], aCopyHead[64];
+		DWORD dwHead = (DWORD)(iCopySize.QuadPart < 64 ? iCopySize.QuadPart : 64);
+		DWORD dwRead1 = 0, dwRead2 = 0;
+		LARGE_INTEGER iZero;
+		iZero.QuadPart = 0;
+		if (!SetFilePointerEx(hSource, iZero, NULL, FILE_BEGIN) || !SetFilePointerEx(hCopy, iZero, NULL, FILE_BEGIN)
+			|| !ReadFile(hSource, aSourceHead, dwHead, &dwRead1, NULL) || !ReadFile(hCopy, aCopyHead, dwHead, &dwRead2, NULL)
+			|| dwRead1 != dwHead || dwRead2 != dwHead || memcmp(aSourceHead, aCopyHead, dwHead) != 0)
+			iStart = 0;
+	}
+
+	LARGE_INTEGER iPos;
+	iPos.QuadPart = iStart;
+	if (!SetFilePointerEx(hSource, iPos, NULL, FILE_BEGIN) || !SetFilePointerEx(hCopy, iPos, NULL, FILE_BEGIN))
+		return;
+	LONGLONG iLeft = iSourceSize.QuadPart - iStart;
+	while (iLeft > 0)
+	{
+		DWORD dwRead = 0, dwWritten = 0;
+		DWORD dwWant = (DWORD)(iLeft < (LONGLONG)sizeof(g_aLogsCopyBuffer) ? iLeft : (LONGLONG)sizeof(g_aLogsCopyBuffer));
+		if (!ReadFile(hSource, g_aLogsCopyBuffer, dwWant, &dwRead, NULL) || dwRead == 0)
+			break;
+		if (!WriteFile(hCopy, g_aLogsCopyBuffer, dwRead, &dwWritten, NULL) || dwWritten != dwRead)
+			break;
+		iLeft -= dwRead;
+	}
+	SetEndOfFile(hCopy);
+}
+
+// Copies one file if it was written in this session (files not written since
+// the session started belong to an earlier one). Opens the copy when needed.
+static void CopyLogFile(HANDLE hSource, HANDLE& hCopy, const wchar_t* wszName)
+{
+	if (hCopy == INVALID_HANDLE_VALUE)
+	{
+		FILETIME ftWrite;
+		if (!GetFileTime(hSource, NULL, NULL, &ftWrite) || CompareFileTime(&ftWrite, &g_ftSessionStart) < 0)
+			return;
+		hCopy = OpenLogFile(g_wszLogsArchiveDir, wszName, true);
+		if (hCopy == INVALID_HANDLE_VALUE)
+			return;
+	}
+	CopyNewLogData(hSource, hCopy);
+}
+
+// One copy pass over the Logs folder (see ReadKeepLogs). bFinal (crash, DLL
+// unload): wait up to 2 s for a pass running on another thread instead of
+// skipping this one, and allocate nothing: files seen for the first time get
+// handles that are closed again right away.
+void CopyLogsToArchive(bool bFinal)
+{
+	wchar_t wszPattern[MAX_PATH];
+	if (g_wszLogsArchiveDir[0] == L'\0' || _snwprintf_s(wszPattern, _countof(wszPattern), _TRUNCATE, L"%s\\*", g_wszLogsDir) < 0)
+		return;
+
+	const LONG lThread = (LONG)GetCurrentThreadId();
+	LONG lOwner = InterlockedCompareExchange(&g_lLogsCopyThread, lThread, 0);
+	for (int iTry = 0; lOwner != 0 && lOwner != lThread && bFinal && iTry < 200; ++iTry)
+	{
+		Sleep(10);
+		lOwner = InterlockedCompareExchange(&g_lLogsCopyThread, lThread, 0);
+	}
+	if (lOwner != 0 && lOwner != lThread)
+		return;
+
+	for (size_t i = 0; i < g_aLogCopies.size(); ++i)
+		CopyLogFile(g_aLogCopies[i].hSource, g_aLogCopies[i].hCopy, g_aLogCopies[i].strName.c_str());
+
+	WIN32_FIND_DATAW kFind;
+	HANDLE hFind = FindFirstFileW(wszPattern, &kFind);
+	if (hFind != INVALID_HANDLE_VALUE)
+	{
+		do
+		{
+			if (kFind.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+				continue;
+			std::vector<LogCopy>::iterator it = std::lower_bound(g_aLogCopies.begin(), g_aLogCopies.end(), kFind.cFileName, LogCopyNameLess);
+			if (it != g_aLogCopies.end() && _wcsicmp(it->strName.c_str(), kFind.cFileName) == 0)
+				continue;
+			HANDLE hSource = OpenLogFile(g_wszLogsDir, kFind.cFileName, false);
+			if (hSource == INVALID_HANDLE_VALUE)
+				continue;
+			HANDLE hCopy = INVALID_HANDLE_VALUE;
+			CopyLogFile(hSource, hCopy, kFind.cFileName);
+			if (bFinal)
+			{
+				if (hCopy != INVALID_HANDLE_VALUE)
+					CloseHandle(hCopy);
+				CloseHandle(hSource);
+			}
+			else
+			{
+				LogCopy kCopy;
+				kCopy.strName = kFind.cFileName;
+				kCopy.hSource = hSource;
+				kCopy.hCopy = hCopy;
+				g_aLogCopies.insert(it, kCopy);
+			}
+		} while (FindNextFileW(hFind, &kFind));
+		FindClose(hFind);
+	}
+
+	if (lOwner == 0)
+		InterlockedExchange(&g_lLogsCopyThread, 0);
+}
+
+// Last pass, then closes every handle: when the DLL unloads (after its last
+// log lines) and before KeepLogs is read again.
+static void CloseLogsArchive()
+{
+	if (g_wszLogsArchiveDir[0] == L'\0')
+		return;
+	CopyLogsToArchive(true);
+	for (size_t i = 0; i < g_aLogCopies.size(); ++i)
+	{
+		if (g_aLogCopies[i].hCopy != INVALID_HANDLE_VALUE)
+			CloseHandle(g_aLogCopies[i].hCopy);
+		CloseHandle(g_aLogCopies[i].hSource);
+	}
+	g_aLogCopies.clear();
+	g_wszLogsArchiveDir[0] = L'\0';
+}
+
+// Runs CloseLogsArchive when the DLL unloads. Defined after g_aLogCopies, so it is destroyed before it.
+static struct LogsArchiveCloser
+{
+	~LogsArchiveCloser() { CloseLogsArchive(); }
+} g_kLogsArchiveCloser;
+
+// Reads [Vox Populi] KeepLogs, creates this session's folder, deletes the
+// oldest session folders beyond KeepLogs and makes the first copy pass.
+// Runs at every DLL load; a game session is one game process, so a DLL loaded
+// again in the same process (mods changed) keeps adding to the same folder.
+static void ReadKeepLogs(const wchar_t* wszIniPath)
+{
+	CloseLogsArchive();
+	int iKeepLogs = (wszIniPath[0] != L'\0') ? (int)GetPrivateProfileIntW(OPT_OUT_INI_SECTION, L"KeepLogs", 0, wszIniPath) : 0;
+	if (iKeepLogs <= 0)
+		return;
+	if (iKeepLogs > 100)
+		iKeepLogs = 100;
+
+	// Logs and LogsArchive sit next to config.ini.
+	wchar_t wszBase[MAX_PATH];
+	if (wcscpy_s(wszBase, _countof(wszBase), wszIniPath) != 0)
+		return;
+	wchar_t* pSlash = wcsrchr(wszBase, L'\\');
+	if (!pSlash)
+		return;
+	*pSlash = L'\0';
+
+	FILETIME ftExit, ftKernel, ftUser, ftLocal;
+	SYSTEMTIME kStart;
+	if (!GetProcessTimes(GetCurrentProcess(), &g_ftSessionStart, &ftExit, &ftKernel, &ftUser)
+		|| !FileTimeToLocalFileTime(&g_ftSessionStart, &ftLocal) || !FileTimeToSystemTime(&ftLocal, &kStart))
+		return;
+
+	wchar_t wszArchiveRoot[MAX_PATH], wszSession[MAX_PATH], wszPattern[MAX_PATH];
+	if (_snwprintf_s(g_wszLogsDir, _countof(g_wszLogsDir), _TRUNCATE, L"%s\\Logs", wszBase) < 0
+		|| _snwprintf_s(wszArchiveRoot, _countof(wszArchiveRoot), _TRUNCATE, L"%s\\LogsArchive", wszBase) < 0
+		|| _snwprintf_s(wszSession, _countof(wszSession), _TRUNCATE, L"%s\\%04u-%02u-%02u_%02u-%02u-%02u", wszArchiveRoot,
+			kStart.wYear, kStart.wMonth, kStart.wDay, kStart.wHour, kStart.wMinute, kStart.wSecond) < 0
+		|| _snwprintf_s(wszPattern, _countof(wszPattern), _TRUNCATE, L"%s\\*", wszArchiveRoot) < 0)
+		return;
+	CreateDirectoryW(wszArchiveRoot, NULL);
+	CreateDirectoryW(wszSession, NULL);
+	DWORD dwAttributes = GetFileAttributesW(wszSession);
+	if (dwAttributes == INVALID_FILE_ATTRIBUTES || !(dwAttributes & FILE_ATTRIBUTE_DIRECTORY))
+		return;
+
+	// Keep the newest KeepLogs session folders, this one included. The names
+	// sort by time, and FindFirstFile returns NTFS folders sorted by name, but
+	// sort anyway (other file systems).
+	std::vector<std::wstring> aFolders;
+	WIN32_FIND_DATAW kFind;
+	HANDLE hFind = FindFirstFileW(wszPattern, &kFind);
+	if (hFind != INVALID_HANDLE_VALUE)
+	{
+		do
+		{
+			if ((kFind.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && IsLogsArchiveFolderName(kFind.cFileName))
+				aFolders.push_back(kFind.cFileName);
+		} while (FindNextFileW(hFind, &kFind));
+		FindClose(hFind);
+	}
+	std::sort(aFolders.begin(), aFolders.end());
+	for (size_t i = 0; i + (size_t)iKeepLogs < aFolders.size(); ++i)
+		DeleteLogsArchiveFolder(wszArchiveRoot, aFolders[i].c_str());
+
+	wcscpy_s(g_wszLogsArchiveDir, _countof(g_wszLogsArchiveDir), wszSession);
+	CopyLogsToArchive(false);
+}
+
 static void ReadCrashOptOuts()
 {
 	wchar_t wszIniPath[MAX_PATH * 2];
@@ -2401,6 +2707,7 @@ static void ReadCrashOptOuts()
 
 	// The crash log folder is resolved here too, from the same config.ini.
 	ReadCrashLogDir(wszIniPath);
+	ReadKeepLogs(wszIniPath);
 
 	g_bMiniDumpDisabledByUser = FindOptOutSource("crashlogs\\nodumps.please", "VP_CRASH_MINIDUMPS", "CrashMiniDumps", wszIniPath,
 		g_szMiniDumpOptOutSource, _countof(g_szMiniDumpOptOutSource));
@@ -2444,35 +2751,6 @@ const char* GetCrashLogDir()
 // MessageBox function declaration
 extern "C" {
 	__declspec(dllimport) int __stdcall MessageBoxA(void* hWnd, const char* lpText, const char* lpCaption, unsigned int uType);
-}
-
-// The installer's names for the builds: "43 Civ" for 43, no prefix for the standard 22
-static CvString MajorCivBuildName(int iMaxMajorCivs)
-{
-	if (iMaxMajorCivs == 22)
-		return "the standard version (22 major civilizations)";
-	if (iMaxMajorCivs == 43)
-		return "the 43 Civ version (43 major civilizations)";
-	return CvString::format("a version for %d major civilizations", iMaxMajorCivs);
-}
-
-void ReportMajorCivCountMismatch(bool bSave, int iOtherMaxMajorCivs)
-{
-	const CvString strThis = MajorCivBuildName(MAX_MAJOR_CIVS);
-	CvString strText;
-	if (!bSave)
-		strText = CvString::format("The host plays %s, but this game runs %s, so it cannot join this game.\n\n"
-			"Join with the same version as the host.", MajorCivBuildName(iOtherMaxMajorCivs).c_str(), strThis.c_str());
-	else if (iOtherMaxMajorCivs < 0)
-		strText = CvString::format("This save was made with an older version of the mod, which this game, running %s, cannot load.\n\n"
-			"Load the save with the version that made it. The game will now close.", strThis.c_str());
-	else
-		strText = CvString::format("This save was made with %s, but this game runs %s, which cannot load it.\n\n"
-			"Load the save with the version that made it. The game will now close.", MajorCivBuildName(iOtherMaxMajorCivs).c_str(), strThis.c_str());
-
-	CUSTOMLOG("%s", strText.c_str());
-	if (!AreErrorPopupsSuppressed())
-		MessageBoxA(NULL, strText.c_str(), "Vox Populi", MB_OK | MB_ICONERROR | MB_SYSTEMMODAL);
 }
 
 #if defined(MOD_DEBUG_MINIDUMP)
@@ -2908,6 +3186,20 @@ static const char* GetOnlyFilename( const char* in )
 //    call-site test too); they are filtered offline against the official PDB.
 //    Repeats of a recent value are counted, not listed, so a stale flood
 //    (deep recursion leftovers) cannot crowd the real outer frames out.
+//
+// 64-bit code has no frame-pointer chain, but unwind data: see AppendStackWalk.
+
+// Committed, non-guard readable range check via VirtualQuery (no allocation).
+static bool IsRangeReadable(const void* p, SIZE_T n)
+{
+	MEMORY_BASIC_INFORMATION mi = {};
+	if (!VirtualQuery(p, &mi, sizeof(mi))) return false;
+	if (mi.State != MEM_COMMIT) return false;
+	if (mi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
+	return ((const unsigned char*)p + n) <= ((const unsigned char*)mi.BaseAddress + mi.RegionSize);
+}
+
+#ifndef _WIN64
 
 // return the operand length, or zero if the SIB byte would be outside the candidate.
 static int ModRmOperandLength(const unsigned char* pModRm, int iBytesAvailable)
@@ -2955,16 +3247,6 @@ static bool IsPrecededByCall(const unsigned char* addr, HMODULE hMod)
 			return true; // call r/m32
 	}
 	return false;
-}
-
-// Committed, non-guard readable range check via VirtualQuery (no allocation).
-static bool IsRangeReadable(const void* p, SIZE_T n)
-{
-	MEMORY_BASIC_INFORMATION mi = {};
-	if (!VirtualQuery(p, &mi, sizeof(mi))) return false;
-	if (mi.State != MEM_COMMIT) return false;
-	if (mi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
-	return ((const unsigned char*)p + n) <= ((const unsigned char*)mi.BaseAddress + mi.RegionSize);
 }
 
 // Is dwVal a return address: inside a loaded module's code, directly after
@@ -3133,15 +3415,84 @@ static int AppendStackScan(char* szOut, size_t cchOut, const CONTEXT* pCtx, int 
 	return nFound;
 }
 
+#else // _WIN64
+
+#ifndef UNW_FLAG_NHANDLER // not in the headers of the Windows SDK 7.0
+#define UNW_FLAG_NHANDLER 0x0
+#endif
+
+// One step to the caller. False when the unwind data or the stack cannot be read.
+static bool UnwindFrame(CONTEXT* pCtx)
+{
+	__try
+	{
+		DWORD64 uImageBase = 0;
+		PRUNTIME_FUNCTION pFunction = RtlLookupFunctionEntry(pCtx->Rip, &uImageBase, NULL);
+		if (!pFunction)
+			return false;
+		void* pHandlerData = NULL;
+		DWORD64 uFrame = 0;
+		RtlVirtualUnwind(UNW_FLAG_NHANDLER, uImageBase, pCtx->Rip, pFunction, pCtx, &pHandlerData, &uFrame, NULL);
+		return true;
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+		return false;
+	}
+}
+
+// Appends up to nMax return addresses from the crash-time stack, innermost
+// first, as "module+0xRVA" lines. Exact: every 64-bit function which calls
+// another one or moves the stack pointer has unwind data. Allocates nothing
+// and needs no PDBs. Returns the number of frames appended.
+static int AppendStackWalk(char* szOut, size_t cchOut, const CONTEXT* pCrashContext, int nMax)
+{
+	CONTEXT kContext = *pCrashContext; // unwinding changes it
+	const DWORD64 uCrashRsp = kContext.Rsp;
+	size_t used = strlen(szOut);
+	int nFound = 0;
+	while (nFound < nMax)
+	{
+		const DWORD64 uRsp = kContext.Rsp;
+		if (!UnwindFrame(&kContext))
+		{
+			// Only the innermost frame may have no unwind data: a function which
+			// calls nothing, or a call through a NULL or wrong pointer. Its
+			// return address is at [rsp].
+			if (nFound > 0 || !IsRangeReadable((const void*)uRsp, sizeof(DWORD64)))
+				break;
+			kContext.Rip = *(const DWORD64*)uRsp;
+			kContext.Rsp = uRsp + sizeof(DWORD64);
+		}
+		HMODULE hModule = NULL;
+		if (kContext.Rsp <= uRsp ||
+		    !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+		                        (LPCSTR)kContext.Rip, &hModule))
+			break; // the end of the thread, or a damaged stack
+		char szModule[MAX_PATH] = "???";
+		GetModuleFileNameA(hModule, szModule, MAX_PATH);
+		const int n = _snprintf_s(szOut + used, cchOut - used, _TRUNCATE, "  %s+0x%08Ix  (rsp+0x%Ix)\n", GetOnlyFilename(szModule),
+		                          (UINT_PTR)(kContext.Rip - (UINT_PTR)hModule), (UINT_PTR)(kContext.Rsp - sizeof(DWORD64) - uCrashRsp));
+		if (n < 0)
+			break; // output buffer full
+		used += n;
+		++nFound;
+	}
+	return nFound;
+}
+
+#endif // _WIN64
+
 LONG WINAPI CustomFilter(EXCEPTION_POINTERS* ExceptionInfo)
 {
 	CreateDirectoryA(g_szCrashLogDir, NULL);
 
 	DWORD exceptionCode = ExceptionInfo ? ExceptionInfo->ExceptionRecord->ExceptionCode : 0;
 	void* exceptionAddress = ExceptionInfo ? ExceptionInfo->ExceptionRecord->ExceptionAddress : NULL;
-	DWORD exceptionAddressAdjusted = (DWORD)exceptionAddress ;
+	UINT_PTR exceptionAddressAdjusted = (UINT_PTR)exceptionAddress ;
 
 	char szCrashModule[MAX_PATH] = "???" ;
+	bool bFromThisDLL = false;
 	if( exceptionAddress != NULL )
 	{
 		HMODULE hModule= NULL;
@@ -3150,7 +3501,10 @@ LONG WINAPI CustomFilter(EXCEPTION_POINTERS* ExceptionInfo)
 			if (!GetModuleFileNameA(hModule, szCrashModule, MAX_PATH))
 				_snprintf_s(szCrashModule, MAX_PATH, _TRUNCATE, "???") ;
 
-			exceptionAddressAdjusted = (DWORD)exceptionAddress - (DWORD)hModule ;
+			exceptionAddressAdjusted = (UINT_PTR)exceptionAddress - (UINT_PTR)hModule ;
+
+			HMODULE hThisModule = NULL;
+			bFromThisDLL = GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,(LPCSTR)&CustomFilter, &hThisModule) && hThisModule == hModule;
 		}
 	}
 
@@ -3268,9 +3622,9 @@ LONG WINAPI CustomFilter(EXCEPTION_POINTERS* ExceptionInfo)
 	//below 0xC00, where the unsigned subtraction would wrap to a bogus offset.
 	char szLocationFile[MAX_PATH + 32];
 	if (exceptionAddressAdjusted >= 0xC00)
-		_snprintf_s(szLocationFile, _countof(szLocationFile), _TRUNCATE, "%s+0x%08x", GetOnlyFilename(szCrashModule), exceptionAddressAdjusted - 0xC00);
+		_snprintf_s(szLocationFile, _countof(szLocationFile), _TRUNCATE, "%s+0x%08Ix", GetOnlyFilename(szCrashModule), exceptionAddressAdjusted - 0xC00);
 	else
-		_snprintf_s(szLocationFile, _countof(szLocationFile), _TRUNCATE, "n/a (address 0x%08x is not a module code offset)", exceptionAddressAdjusted);
+		_snprintf_s(szLocationFile, _countof(szLocationFile), _TRUNCATE, "n/a (address 0x%08Ix is not a module code offset)", exceptionAddressAdjusted);
 
 	// Automated first-pass classification so the log itself answers the most
 	// common triage questions. Access violations carry the access kind and
@@ -3297,12 +3651,12 @@ LONG WINAPI CustomFilter(EXCEPTION_POINTERS* ExceptionInfo)
 				bAddressSpaceLow ? " - likely 32-bit address space exhaustion (see largest free block below)" : "");
 		else if (uTargetAddr < 0x10000)
 			_snprintf_s(szCrashClass, _countof(szCrashClass), _TRUNCATE,
-				"Access violation: %s 0x%08x (NULL or near-NULL object%s)",
-				szKind, (DWORD)uTargetAddr,
+				"Access violation: %s 0x%08Ix (NULL or near-NULL object%s)",
+				szKind, uTargetAddr,
 				bAddressSpaceLow ? "; low address space may have failed an allocation" : "");
 		else
 			_snprintf_s(szCrashClass, _countof(szCrashClass), _TRUNCATE,
-				"Access violation: %s 0x%08x", szKind, (DWORD)uTargetAddr);
+				"Access violation: %s 0x%08Ix", szKind, uTargetAddr);
 	}
 	else if (exceptionCode == 0xE06D7363)
 	{
@@ -3324,14 +3678,24 @@ LONG WINAPI CustomFilter(EXCEPTION_POINTERS* ExceptionInfo)
 	// stack memory - works under address-space exhaustion and for the eip=0
 	// signature where a real unwinder has no starting frame.
 	char szStackTrace[2048];
+	int iStackFrames = 0;
+#ifndef _WIN64
 	_snprintf_s(szStackTrace, _countof(szStackTrace), _TRUNCATE,
 		"Stack (module+RVA, innermost first; ebp = frame-pointer chain, scan = candidate, may be stale):\n");
-	int iStackFrames = 0;
 	if (ExceptionInfo && ExceptionInfo->ContextRecord)
 		iStackFrames = AppendStackScan(szStackTrace, _countof(szStackTrace), ExceptionInfo->ContextRecord, 24);
 	if (iStackFrames == 0)
 		_snprintf_s(szStackTrace, _countof(szStackTrace), _TRUNCATE,
 			"Stack (return-address candidates): none found\n");
+#else
+	_snprintf_s(szStackTrace, _countof(szStackTrace), _TRUNCATE,
+		"Stack (return addresses, module+RVA, innermost first):\n");
+	if (ExceptionInfo && ExceptionInfo->ContextRecord)
+		iStackFrames = AppendStackWalk(szStackTrace, _countof(szStackTrace), ExceptionInfo->ContextRecord, 24);
+	if (iStackFrames == 0)
+		_snprintf_s(szStackTrace, _countof(szStackTrace), _TRUNCATE,
+			"Stack (return addresses): none found\n");
+#endif
 
 	// Only when CrashLogPath / VP_CRASHLOG_PATH is set: where the output went,
 	// or why the setting was ignored. The default output is unchanged.
@@ -3346,20 +3710,20 @@ LONG WINAPI CustomFilter(EXCEPTION_POINTERS* ExceptionInfo)
 		"Exception: 0x%08x (%s)\n"
 		"Crash class: %s\n"
 		"Location (in file): %s\n"
-		"Location (live memory): 0x%08x+0x%08x\n"
+		"Location (live memory): 0x%08Ix+0x%08Ix\n"
 		"Time: %s\n"
 		"Minidump: %s\n"
 		"%s"
 		"OS Info: %s\n"
 		"Memory markers\n"
 		"minAddress / maxAddress / maxMemory(k)\n"
-		"0x%p / 0x%p / %u\n"
+		"0x%p / 0x%p / %Iu\n"
 		"committed(k) / reserved(k) / free(k)\n"
-		"Sub2G: %u / %u / %u\n"
-		"Total: %u / %u / %u\n"
+		"Sub2G: %Iu / %Iu / %Iu\n"
+		"Total: %Iu / %Iu / %Iu\n"
 		"Largest free block: base / size(k)\n"
-		"Sub2G: 0x%p / %u\n"
-		"Total: 0x%p / %u\n"
+		"Sub2G: 0x%p / %Iu\n"
+		"Total: 0x%p / %Iu\n"
 		"DLL-Version: %s\n"
 #ifdef VPDEBUG
 		"Configuration: DEBUG\n"
@@ -3371,7 +3735,7 @@ LONG WINAPI CustomFilter(EXCEPTION_POINTERS* ExceptionInfo)
 		exceptionCode, GetExceptionDescription(exceptionCode),
 		szCrashClass,
 		szLocationFile,
-		exceptionAddress,exceptionAddressAdjusted,
+		(UINT_PTR)exceptionAddress, exceptionAddressAdjusted,
 		szTimestamp,
 #if defined(MOD_DEBUG_MINIDUMP)
 		szMiniDumpStatus,
@@ -3389,12 +3753,24 @@ LONG WINAPI CustomFilter(EXCEPTION_POINTERS* ExceptionInfo)
 		szExeName
 	);
 
+	// Save this session's logs before the game is started again (KeepLogs).
+	char szLogsArchiveLine[MAX_PATH + 64];
+	szLogsArchiveLine[0] = '\0';
+	if (g_wszLogsArchiveDir[0] != L'\0')
+	{
+		CopyLogsToArchive(true);
+		char szDir[MAX_PATH];
+		if (WideCharToMultiByte(CP_ACP, 0, g_wszLogsArchiveDir, -1, szDir, _countof(szDir), NULL, NULL) > 0)
+			_snprintf_s(szLogsArchiveLine, _countof(szLogsArchiveLine), _TRUNCATE, "Logs copied to: %s\n", szDir);
+	}
+
 	char szCrashesLogPath[MAX_PATH];
 	_snprintf_s(szCrashesLogPath, _countof(szCrashesLogPath), _TRUNCATE, "%s\\crashes.log", g_szCrashLogDir);
 	HANDLE hCrashlogs = CreateFileA(szCrashesLogPath, FILE_APPEND_DATA, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	if( hCrashlogs != INVALID_HANDLE_VALUE )
 	{
 		WriteFile(hCrashlogs, szCrashInfo, strlen(szCrashInfo), NULL, NULL);
+		WriteFile(hCrashlogs, szLogsArchiveLine, strlen(szLogsArchiveLine), NULL, NULL);
 		// full stack scan goes to the log only - the popup gets a capped
 		// excerpt below so its height stays bounded on small screens
 		WriteFile(hCrashlogs, szStackTrace, strlen(szStackTrace), NULL, NULL);
@@ -3429,7 +3805,9 @@ LONG WINAPI CustomFilter(EXCEPTION_POINTERS* ExceptionInfo)
 	char szMessage[4096];
 	const char* szBaseMsg  = NULL;
 
-	bool bFromDLL = (_stricmp(GetOnlyFilename(szCrashModule), "CvGameCore_Expansion2.dll") == 0);
+	// This dll, or the bridge between it and the exe
+	bool bFromDLL = (bFromThisDLL ||
+	                 _stricmp(GetOnlyFilename(szCrashModule), "CvGameCore_Expansion2.dll") == 0);
 	if (bFromDLL)
 	{
 		szBaseMsg = ""
@@ -3563,6 +3941,8 @@ static void RemoveStackOverflowHandler()
 		g_hStackOverflowDone = NULL;
 	}
 }
+// The filter that was installed before ours: ours must not stay after this DLL is unloaded
+static LPTOP_LEVEL_EXCEPTION_FILTER g_pPreviousFilter = NULL;
 #endif // WIN32
 
 //
@@ -3570,8 +3950,12 @@ static void RemoveStackOverflowHandler()
 //
 void CvGlobals::init()
 {
+	// FStringHash must reproduce the legacy FCRC values that the enums hard-code
+	ASSERT(FStringHash("NOTIFICATION_TECH") == (uint)NOTIFICATION_TECH && FStringHash("AUTOMATE_TRADE") == (uint)AUTOMATE_TRADE,
+	       "FStringHash differs from the legacy FCRC hash");
+
 #ifdef WIN32
-	SetUnhandledExceptionFilter(CustomFilter);
+	g_pPreviousFilter = SetUnhandledExceptionFilter(CustomFilter);
 	InstallStackOverflowHandler();
 
 	// Read the runtime opt-outs (marker files, environment, config.ini) once;
@@ -3719,11 +4103,8 @@ void CvGlobals::init()
 		DIRECTION_WEST,			// DIRECTION_NORTHWEST
 	};
 
-	ASSERT(gDLL != NULL, "Civ app needs to set gDLL");
 	// Local to each machine (UI and other non-gameplay rolls), so it is not synchronous: the UI thread may use it while the game core runs
 	m_asyncRand = FNEW(CvRandom("UiRng", false), c_eCiv5GameplayDLL, 0);
-
-	gDLL->InitGlobals();	// some globals need to be allocated outside the dll
 
 	m_game = FNEW(CvGame, c_eCiv5GameplayDLL, 0);
 	m_map = FNEW(CvMap, c_eCiv5GameplayDLL, 0);
@@ -3821,9 +4202,6 @@ void CvGlobals::uninit()
 
 	m_kGlobalDefinesLookup.Release();
 
-	if(gDLL)
-		gDLL->UninitGlobals();	// free globals allocated outside the dll
-
 	SAFE_DELETE(m_pathFinder);
 	SAFE_DELETE(m_interfacePathFinder);
 	SAFE_DELETE(m_stepFinder);
@@ -3832,58 +4210,13 @@ void CvGlobals::uninit()
 	m_pathFinder=NULL;
 	m_interfacePathFinder=NULL;
 	m_stepFinder=NULL;
+
+#ifdef WIN32
+	CopyLogsToArchive(true);
+	SetUnhandledExceptionFilter(g_pPreviousFilter);
+#endif
 }
 
-//------------------------------------------------------------------------------
-CvCity* CvGlobals::UnwrapCityPointer(ICvCity1* pCity)
-{
-	return (NULL != pCity)? static_cast<CvDllCity*>(pCity)->GetInstance() : NULL;
-}
-//------------------------------------------------------------------------------
-CvInterfacePtr<ICvCity1> CvGlobals::WrapCityPointer(CvCity* pCity)
-{
-	return CvInterfacePtr<ICvCity1>((NULL != pCity)? new CvDllCity(pCity) : NULL);
-}
-//------------------------------------------------------------------------------
-CvDeal* CvGlobals::UnwrapDealPointer(ICvDeal1* pDeal)
-{
-	return (NULL != pDeal)? static_cast<CvDllDeal*>(pDeal)->GetInstance() : NULL;
-}
-//------------------------------------------------------------------------------
-CvInterfacePtr<ICvDeal1> CvGlobals::WrapDealPointer(CvDeal* pDeal)
-{
-	return CvInterfacePtr<ICvDeal1>((NULL != pDeal)? new CvDllDeal(pDeal) : NULL);
-}
-//------------------------------------------------------------------------------
-CvPlot* CvGlobals::UnwrapPlotPointer(ICvPlot1* pPlot)
-{
-	return (NULL != pPlot)? static_cast<CvDllPlot*>(pPlot)->GetInstance() : NULL;
-}
-//------------------------------------------------------------------------------
-CvInterfacePtr<ICvPlot1> CvGlobals::WrapPlotPointer(CvPlot* pPlot)
-{
-	return CvInterfacePtr<ICvPlot1>((NULL != pPlot)? new CvDllPlot(pPlot) : NULL);
-}
-//------------------------------------------------------------------------------
-CvRandom* CvGlobals::UnwrapRandomPointer(ICvRandom1* pRandom)
-{
-	return (NULL != pRandom)? static_cast<CvDllRandom*>(pRandom)->GetInstance() : NULL;
-}
-//------------------------------------------------------------------------------
-CvInterfacePtr<ICvRandom1> CvGlobals::WrapRandomPointer(CvRandom* pRandom)
-{
-	return CvInterfacePtr<ICvRandom1>((NULL != pRandom)? new CvDllRandom(pRandom) : NULL);
-}
-//------------------------------------------------------------------------------
-CvInterfacePtr<ICvUnit1> CvGlobals::WrapUnitPointer(CvUnit* pUnit)
-{
-	return CvInterfacePtr<ICvUnit1>((NULL != pUnit)? new CvDllUnit(pUnit) : NULL);
-}
-//------------------------------------------------------------------------------
-CvUnit* CvGlobals::UnwrapUnitPointer(ICvUnit1* pUnit)
-{
-	return (NULL != pUnit)? static_cast<CvDllUnit*>(pUnit)->GetInstance() : NULL;
-}
 //------------------------------------------------------------------------------
 CvGlobals& CvGlobals::getInstance()
 {
@@ -3917,22 +4250,12 @@ void CvGlobals::InitializePathfinders(int iX, int iY, bool bWx, bool bWy)
 CvTwoLayerPathFinder& CvGlobals::GetPathFinder()
 {
 	//important, avoid deadlocks
-	return gDLL->IsGameCoreThread() ? *m_pathFinder : *m_interfacePathFinder;
+	return Threading::isUpdateThread() ? *m_pathFinder : *m_interfacePathFinder;
 }
 
 CvStepFinder& CvGlobals::GetStepFinder()
 {
 	return *m_stepFinder;
-}
-
-ICvDLLDatabaseUtility1* CvGlobals::getDatabaseLoadUtility()
-{
-	if(m_pkDatabaseLoadUtility == NULL)
-		m_pkDatabaseLoadUtility = new CvDllDatabaseUtility(DB);
-
-	//By using query interface, we implicitly increment the reference count and avoid
-	//a new allocation.
-	return m_pkDatabaseLoadUtility->QueryInterface<ICvDLLDatabaseUtility1>();
 }
 
 std::vector<CvInterfaceModeInfo*>& CvGlobals::getInterfaceModeInfo()
@@ -3952,62 +4275,32 @@ CvInterfaceModeInfo* CvGlobals::getInterfaceModeInfo(InterfaceModeTypes e)
 
 bool CvGlobals::getLogging() const
 {
-	return m_bLogging;
-}
-
-void CvGlobals::setLogging(bool bLoggingEnabled)
-{
-	m_bLogging = bLoggingEnabled;
+	return gSettings.logging;
 }
 
 int CvGlobals::getRandLogging() const
 {
-	return m_iRandLogging;
-}
-
-void CvGlobals::setRandLogging(int iRandLoggingFlags)
-{
-	m_iRandLogging = iRandLoggingFlags;
+	return gSettings.randLogging;
 }
 
 bool CvGlobals::getAILogging() const
 {
-	return m_bAILogging;
-}
-
-void CvGlobals::setAILogging(bool bEnable)
-{
-	m_bAILogging = bEnable;
+	return gSettings.aiLogging;
 }
 
 bool CvGlobals::getAIPerfLogging() const
 {
-	return m_bAIPerfLogging;
-}
-
-void CvGlobals::setAIPerfLogging(bool bEnable)
-{
-	m_bAIPerfLogging = bEnable;
+	return gSettings.aiPerfLogging;
 }
 
 bool CvGlobals::GetBuilderAILogging() const
 {
-	return m_bBuilderAILogging;
-}
-
-void CvGlobals::SetBuilderAILogging(bool bEnable)
-{
-	m_bBuilderAILogging = bEnable;
+	return gSettings.builderAILogging;
 }
 
 bool CvGlobals::getPlayerAndCityAILogSplit() const
 {
-	return m_bPlayerAndCityAILogSplit;
-}
-
-void CvGlobals::setPlayerAndCityAILogSplit(bool bEnable)
-{
-	m_bPlayerAndCityAILogSplit = bEnable;
+	return gSettings.playerAndCityAILogSplit;
 }
 
 const CvString CvGlobals::getDiploMinorLogFileName(const CvPlayer* pPlayer) const
@@ -4032,42 +4325,22 @@ const CvString CvGlobals::getDiploPeaceLogFileName(const CvPlayer* pPlayer) cons
 
 bool CvGlobals::GetTutorialLogging() const
 {
-	return m_bTutorialLogging;
-}
-
-void CvGlobals::SetTutorialLogging(bool bEnable)
-{
-	m_bTutorialLogging = bEnable;
+	return gSettings.tutorialLogging;
 }
 
 bool CvGlobals::GetTutorialDebugging() const
 {
-	return m_bTutorialDebugging;
-}
-
-void CvGlobals::SetTutorialDebugging(bool bEnable)
-{
-	m_bTutorialDebugging = bEnable;
+	return gSettings.tutorialDebugging;
 }
 
 bool CvGlobals::GetAllowRClickMovementWhileScrolling() const
 {
-	return m_bAllowRClickMovementWhileCameraScrolling;
-}
-
-void CvGlobals::SetAllowRClickMovementWhileScrolling(bool bAllow)
-{
-	m_bAllowRClickMovementWhileCameraScrolling = bAllow;
+	return gSettings.allowRClickMovementWhileScrolling;
 }
 
 bool CvGlobals::GetPostTurnAutosaves() const
 {
-	return m_bPostTurnAutosaves;
-}
-
-void CvGlobals::SetPostTurnAutosaves(bool bEnable)
-{
-	m_bPostTurnAutosaves = bEnable;
+	return gSettings.postTurnAutosaves;
 }
 
 
@@ -5433,8 +5706,8 @@ std::vector<CvEconomicAIStrategyXMLEntry*>& CvGlobals::getEconomicAIStrategyInfo
 
 CvEconomicAIStrategyXMLEntry* CvGlobals::getEconomicAIStrategyInfo(EconomicAIStrategyTypes eAIStrategyNum)
 {
-	FAssert(eAIStrategyNum > -1);
-	FAssert(eAIStrategyNum < GC.getNumEconomicAIStrategyInfos());
+	ASSERT(eAIStrategyNum > -1);
+	ASSERT(eAIStrategyNum < GC.getNumEconomicAIStrategyInfos());
 	if(eAIStrategyNum > -1 && eAIStrategyNum < GC.getNumEconomicAIStrategyInfos())
 		return m_pEconomicAIStrategies->GetEconomicAIStrategyEntries()[eAIStrategyNum];
 	else
@@ -5483,7 +5756,7 @@ std::vector<CvMilitaryAIStrategyXMLEntry*>& CvGlobals::getMilitaryAIStrategyInfo
 
 CvMilitaryAIStrategyXMLEntry* CvGlobals::getMilitaryAIStrategyInfo(MilitaryAIStrategyTypes eAIStrategyNum)
 {
-	FAssert(eAIStrategyNum < GC.getNumMilitaryAIStrategyInfos());
+	ASSERT(eAIStrategyNum < GC.getNumMilitaryAIStrategyInfos());
 	return m_pMilitaryAIStrategies->GetMilitaryAIStrategyEntries()[eAIStrategyNum];
 }
 
@@ -8290,7 +8563,10 @@ void CvGlobals::SetGameDatabase(Database::Connection* pGameDatabase)
 	if(m_pGameDatabase != pGameDatabase)
 	{
 		if(m_pGameDatabase)
+		{
 			m_kGlobalDefinesLookup.Release();
+			delete m_pGameDatabase;
+		}
 
 		m_pGameDatabase = pGameDatabase;
 	}
@@ -8299,21 +8575,15 @@ void CvGlobals::SetGameDatabase(Database::Connection* pGameDatabase)
 
 bool CvGlobals::IsGraphicsInitialized() const
 {
-	return m_bGraphicsInitialized;
+	return gSettings.graphicsInitialized;
 }
-void CvGlobals::SetGraphicsInitialized(bool bVal)
-{
-	m_bGraphicsInitialized = bVal;
-}
-
 void CvGlobals::setOutOfSyncDebuggingEnabled(bool isEnabled)
 {
-	m_bOutOfSyncDebuggingEnabled = isEnabled;
-	FAutoArchive::EnableCallStacks(isEnabled);
+	gSettings.outOfSyncDebugging = isEnabled;
 }
 
 bool CvGlobals::getOutOfSyncDebuggingEnabled() const
 {
-	return m_bOutOfSyncDebuggingEnabled;
+	return gSettings.outOfSyncDebugging;
 }
 #pragma endregion NON_DEBUG_STUFF

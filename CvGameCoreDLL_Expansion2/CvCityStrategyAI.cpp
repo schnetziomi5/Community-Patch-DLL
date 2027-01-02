@@ -6,7 +6,6 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvInternalGameCoreUtils.h"
 #include "CvDiplomacyAIEnums.h"
@@ -15,15 +14,12 @@
 #include "CvGrandStrategyAI.h"
 #include "CvCitySpecializationAI.h"
 #include "CvEspionageClasses.h"
-#include "CvEnumSerialization.h"
 #include "CvInfosSerializationHelper.h"
 #include "cvStopWatch.h"
 #include "CvTypes.h"
 #include "CvWonderProductionAI.h"
 #include "CvTacticalAI.h"
 #include "CvTacticalAnalysisMap.h"
-// must be included after all other headers
-#include "LintFree.h"
 
 #include "CvEnumMapSerialization.h"
 
@@ -1633,25 +1629,9 @@ void CvCityStrategyAI::DoTurn()
 					bStrategyShouldBeActive = CityStrategyAIHelpers::IsTestCityStrategy_NeedHappinessStarve(GetCity());
 
 				// Check Lua hook
-				ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-				if(pkScriptSystem && bStrategyShouldBeActive)
+				if (bStrategyShouldBeActive && !ScriptingEvents.CityStrategyCanActivate.TestAll(iCityStrategiesLoop, GetCity()->getOwner(), GetCity()))
 				{
-					CvLuaArgsHandle args;
-					args->Push(iCityStrategiesLoop);
-					args->Push(GetCity()->getOwner());
-					args->Push(GetCity()->GetID());
-
-					// Attempt to execute the game events.
-					// Will return false if there are no registered listeners.
-					bool bResult = false;
-					if(LuaSupport::CallTestAll(pkScriptSystem, "CityStrategyCanActivate", args.get(), bResult))
-					{
-						// Check the result.
-						if(!bResult)
-						{
-							bStrategyShouldBeActive = false;
-						}
-					}
+					bStrategyShouldBeActive = false;
 				}
 			}
 
@@ -2138,7 +2118,7 @@ void CvCityStrategyAI::LogCityProduction(CvCityBuildable buildable, bool bRush)
 		if (pEntry != NULL)
 			strDesc = pEntry->GetDescription();
 
-		strTemp.Format("SEED: %I64u, CHOSEN: %s, %s, %s, ERA: %d, TURNS: %d, GPT: %d", GC.getGame().getJonRand().getSeed(), 
+		strTemp.Format("SEED: %llu, CHOSEN: %s, %s, %s, ERA: %d, TURNS: %d, GPT: %d", GC.getGame().getJonRand().getSeed(), 
 			strType.c_str(), strDesc.c_str(), bRush?"Rush":"NoRush", iEra, buildable.m_iTurnsToConstruct, GET_PLAYER(m_pCity->getOwner()).getAvgGoldRate());
 
 		strOutBuf = strBaseString + strTemp;

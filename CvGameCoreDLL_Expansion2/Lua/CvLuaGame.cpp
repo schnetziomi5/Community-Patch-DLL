@@ -17,7 +17,6 @@
 #include "../CvGameCoreDLLPCH.h"
 #include "../CustomMods.h"
 #include "CvLuaGame.h"
-#include "CvLuaArgsHandle.h"
 
 #include "../CvGame.h"
 #include "../CvGameCoreUtils.h"
@@ -30,12 +29,14 @@
 
 #include "../CvLoggerCSV.h"
 
-#define Method(func) kType.registerFunction(#func, &l##func);
+#define Method(func) kType.addFunction(#func, &l##func);
+//! For a function that changes no gamecore state on any path (ScriptFunctionInfo::ReadOnly). If in doubt use Method.
+#define ReadOnlyMethod(func) kType.addFunction(#func, &l##func, ScriptFunctionInfo::ReadOnly);
 
 //------------------------------------------------------------------------------
 CvGame* CvLuaGame::GetStaticInstance(){ return &GC.getGame(); }
 //------------------------------------------------------------------------------
-void CvLuaGame::Register(ScriptingApiCollection::Object& kType)
+void CvLuaGame::Register(IScriptApiTable& kType)
 {
 	
 	Method(CanHandleAction);
@@ -53,73 +54,73 @@ void CvLuaGame::Register(ScriptingApiCollection::Object& kType)
 	Method(CityPurchaseBuilding);
 	Method(CityPurchaseProject);
 
-	Method(GetAdjustedPopulationPercent);
-	Method(GetAdjustedLandPercent);
+	ReadOnlyMethod(GetAdjustedPopulationPercent);
+	ReadOnlyMethod(GetAdjustedLandPercent);
 
-	Method(GetUnitedNationsCountdown);
+	ReadOnlyMethod(GetUnitedNationsCountdown);
 	Method(SetUnitedNationsCountdown);
 
-	Method(CountCivPlayersAlive);
-	Method(CountCivPlayersEverAlive);
-	Method(CountCivTeamsAlive);
-	Method(CountCivTeamsEverAlive);
+	ReadOnlyMethod(CountCivPlayersAlive);
+	ReadOnlyMethod(CountCivPlayersEverAlive);
+	ReadOnlyMethod(CountCivTeamsAlive);
+	ReadOnlyMethod(CountCivTeamsEverAlive);
 	Method(CountHumanPlayersAlive);
 	Method(CountHumanPlayersEverAlive);
 
 	Method(CountTotalCivPower);
-	Method(CountTotalNukeUnits);
-	Method(CountKnownTechNumTeams);
+	ReadOnlyMethod(CountTotalNukeUnits);
+	ReadOnlyMethod(CountKnownTechNumTeams);
 
 	Method(GoldenAgeLength);
 	Method(VictoryDelay);
 	Method(GetImprovementUpgradeTime);
 	Method(CanTrainNukes);
 
-	Method(GetCurrentEra);
+	ReadOnlyMethod(GetCurrentEra);
 
 	Method(GetDiploResponse);
 
-	Method(GetActiveTeam);
-	Method(GetActiveCivilizationType);
-	Method(IsNetworkMultiPlayer);
-	Method(IsGameMultiPlayer);
-	Method(IsTeamGame);
+	ReadOnlyMethod(GetActiveTeam);
+	ReadOnlyMethod(GetActiveCivilizationType);
+	ReadOnlyMethod(IsNetworkMultiPlayer);
+	ReadOnlyMethod(IsGameMultiPlayer);
+	ReadOnlyMethod(IsTeamGame);
 
 	Method(ReviveActivePlayer);
 
 	Method(GetNumHumanPlayers);
 	Method(GetNumSequentialHumans);
-	Method(GetGameTurn);
+	ReadOnlyMethod(GetGameTurn);
 	Method(SetGameTurn);
 	Method(GetTurnYear);
 	Method(GetGameTurnYear);
 	Method(GetTurnString);
 	Method(GetDateString);
 
-	Method(GetElapsedGameTurns);
-	Method(GetMaxTurns);
+	ReadOnlyMethod(GetElapsedGameTurns);
+	ReadOnlyMethod(GetMaxTurns);
 	Method(SetMaxTurns);
 	Method(ChangeMaxTurns);
-	Method(GetMaxCityElimination);
+	ReadOnlyMethod(GetMaxCityElimination);
 	Method(SetMaxCityElimination);
-	Method(GetStartTurn);
-	Method(GetWinningTurn);
-	Method(GetStartYear);
+	ReadOnlyMethod(GetStartTurn);
+	ReadOnlyMethod(GetWinningTurn);
+	ReadOnlyMethod(GetStartYear);
 	Method(SetStartYear);
-	Method(GetEstimateEndTurn);
+	ReadOnlyMethod(GetEstimateEndTurn);
 	Method(SetEstimateEndTurn);
-	Method(GetTurnSlice);
+	ReadOnlyMethod(GetTurnSlice);
 	Method(GetMinutesPlayed);
-	Method(GetTargetScore);
+	ReadOnlyMethod(GetTargetScore);
 	Method(SetTargetScore);
 
-	Method(IsStaticTutorialActive);
+	ReadOnlyMethod(IsStaticTutorialActive);
 	Method(SetStaticTutorialActive);
-	Method(IsEverRightClickMoved);
+	ReadOnlyMethod(IsEverRightClickMoved);
 	Method(SetEverRightClickMoved);
 
-	Method(IsTutorialLogging);
-	Method(IsTutorialDebugging);
+	ReadOnlyMethod(IsTutorialLogging);
+	ReadOnlyMethod(IsTutorialDebugging);
 	Method(GetTutorialLevel);
 
 	Method(HasAdvisorMessageBeenSeen);
@@ -128,122 +129,122 @@ void CvLuaGame::Register(ScriptingApiCollection::Object& kType)
 	Method(SetAdvisorBadAttackInterrupt);
 	Method(SetAdvisorCityAttackInterrupt);
 
-	Method(GetAllowRClickMovementWhileScrolling);
+	ReadOnlyMethod(GetAllowRClickMovementWhileScrolling);
 
-	Method(GetNumGameTurnActive);
+	ReadOnlyMethod(GetNumGameTurnActive);
 	Method(CountNumHumanGameTurnActive);
-	Method(GetNumCities);
-	Method(GetNumCivCities);
-	Method(GetTotalPopulation);
+	ReadOnlyMethod(GetNumCities);
+	ReadOnlyMethod(GetNumCivCities);
+	ReadOnlyMethod(GetTotalPopulation);
 
-	Method(GetNoNukesCount);
-	Method(IsNoNukes);
+	ReadOnlyMethod(GetNoNukesCount);
+	ReadOnlyMethod(IsNoNukes);
 	Method(ChangeNoNukesCount);
-	Method(GetNukesExploded);
+	ReadOnlyMethod(GetNukesExploded);
 	Method(ChangeNukesExploded);
 
-	Method(GetMaxPopulation);
-	Method(GetInitPopulation);
-	Method(GetInitLand);
-	Method(GetInitTech);
-	Method(GetInitWonders);
+	ReadOnlyMethod(GetMaxPopulation);
+	ReadOnlyMethod(GetInitPopulation);
+	ReadOnlyMethod(GetInitLand);
+	ReadOnlyMethod(GetInitTech);
+	ReadOnlyMethod(GetInitWonders);
 	Method(GetNumWorldWonders);
-	Method(IsWorldWonderClass);
+	ReadOnlyMethod(IsWorldWonderClass);
 
-	Method(GetAIAutoPlay);
+	ReadOnlyMethod(GetAIAutoPlay);
 	Method(SetAIAutoPlay);
 	Method(ChangeActivePlayer);
 
-	Method(IsScoreDirty);
+	ReadOnlyMethod(IsScoreDirty);
 	Method(SetScoreDirty);
-	Method(IsCircumnavigated);
+	ReadOnlyMethod(IsCircumnavigated);
 	Method(MakeCircumnavigated);
 
 	Method(DoFromUIDiploEvent);
 
-	Method(IsDebugMode);
+	ReadOnlyMethod(IsDebugMode);
 	Method(SetDebugMode);
 	Method(SetHumanAIPath);
 	Method(ToggleDebugMode);
 	Method(UpdateFOW);
 
-	Method(GetPitbossTurnTime);
+	ReadOnlyMethod(GetPitbossTurnTime);
 	Method(SetPitbossTurnTime);
-	Method(IsHotSeat);
-	Method(IsPbem);
+	ReadOnlyMethod(IsHotSeat);
+	ReadOnlyMethod(IsPbem);
 	Method(IsPitboss);
 	Method(IsSimultaneousTeamTurns);
 
-	Method(IsFinalInitialized);
+	ReadOnlyMethod(IsFinalInitialized);
 
-	Method(GetActivePlayer);
+	ReadOnlyMethod(GetActivePlayer);
 	Method(ContinueDeferredLayout);
-	Method(GetDeferredLayoutProgress);
+	ReadOnlyMethod(GetDeferredLayoutProgress);
 	Method(SetActivePlayer);
-	Method(GetObserverUIOverridePlayer);
+	ReadOnlyMethod(GetObserverUIOverridePlayer);
 	Method(SetObserverUIOverridePlayer);
-	Method(GetPausePlayer);
+	ReadOnlyMethod(GetPausePlayer);
 	Method(SetPausePlayer);
-	Method(IsPaused);
-	Method(GetBestLandUnit);
-	Method(GetBestLandUnitCombat);
+	ReadOnlyMethod(IsPaused);
+	ReadOnlyMethod(GetBestLandUnit);
+	ReadOnlyMethod(GetBestLandUnitCombat);
 
 	Method(GetFaithCost);
 
-	Method(GetWinner);
-	Method(GetVictory);
+	ReadOnlyMethod(GetWinner);
+	ReadOnlyMethod(GetVictory);
 	Method(SetWinner);
-	Method(GetGameState);
+	ReadOnlyMethod(GetGameState);
 	Method(SetGameState);
 
-	Method(GetVotesNeededForDiploVictory);
+	ReadOnlyMethod(GetVotesNeededForDiploVictory);
 	Method(IsUnitedNationsActive);
 
-	Method(GetNumVictoryVotesTallied);
-	Method(GetVoteCast);
-	Method(GetPreviousVoteCast);
-	Method(GetNumVotesForTeam);
+	ReadOnlyMethod(GetNumVictoryVotesTallied);
+	ReadOnlyMethod(GetVoteCast);
+	ReadOnlyMethod(GetPreviousVoteCast);
+	ReadOnlyMethod(GetNumVotesForTeam);
 	Method(SetNumVotesForTeam);
 	Method(ChangeNumVotesForTeam);
 
-	Method(GetHandicapType);
-	Method(GetCalendar);
-	Method(GetStartEra);
-	Method(GetGameSpeedType);
-	Method(GetRankPlayer);
-	Method(GetPlayerRank);
-	Method(GetPlayerScore);
-	Method(GetRankTeam);
-	Method(GetTeamRank);
-	Method(GetTeamScore);
+	ReadOnlyMethod(GetHandicapType);
+	ReadOnlyMethod(GetCalendar);
+	ReadOnlyMethod(GetStartEra);
+	ReadOnlyMethod(GetGameSpeedType);
+	ReadOnlyMethod(GetRankPlayer);
+	ReadOnlyMethod(GetPlayerRank);
+	ReadOnlyMethod(GetPlayerScore);
+	ReadOnlyMethod(GetRankTeam);
+	ReadOnlyMethod(GetTeamRank);
+	ReadOnlyMethod(GetTeamScore);
 	Method(IsOption);
 	Method(SetOption);
-	Method(IsMPOption);
-	Method(GetUnitCreatedCount);
-	Method(GetUnitClassCreatedCount);
+	ReadOnlyMethod(IsMPOption);
+	ReadOnlyMethod(GetUnitCreatedCount);
+	ReadOnlyMethod(GetUnitClassCreatedCount);
 	Method(IsUnitClassMaxedOut);
-	Method(GetBuildingClassCreatedCount);
+	ReadOnlyMethod(GetBuildingClassCreatedCount);
 	Method(IsBuildingClassMaxedOut);
 
-	Method(GetProjectCreatedCount);
+	ReadOnlyMethod(GetProjectCreatedCount);
 	Method(IsProjectMaxedOut);
 
-	Method(IsVictoryValid);
+	ReadOnlyMethod(IsVictoryValid);
 	Method(SetVictoryValid);
-	Method(IsSpecialUnitValid);
+	ReadOnlyMethod(IsSpecialUnitValid);
 	Method(MakeSpecialUnitValid);
-	Method(IsNukesValid);
+	ReadOnlyMethod(IsNukesValid);
 	Method(MakeNukesValid);
 
 	Method(SetName);
 	Method(GetName);
 	Method(Rand);
 	Method(CalculateSyncChecksum);
-	Method(CalculateOptionsChecksum);
+	ReadOnlyMethod(CalculateOptionsChecksum);
 
-	Method(GetReplayMessage);
-	Method(GetReplayMessages);
-	Method(GetNumReplayMessages);
+	Method(GetReplayMessageRows); // GamecorePostAdapters.lua adapts it to GetReplayMessage
+	Method(GetReplayMessagesRows); // GamecorePostAdapters.lua adapts it to GetReplayMessages
+	ReadOnlyMethod(GetNumReplayMessages);
 	Method(GetReplayInfo);
 
 	Method(SaveReplay);
@@ -254,10 +255,10 @@ void CvLuaGame::Register(ScriptingApiCollection::Object& kType)
 	Method(SetPlotExtraYield);
 	Method(ChangePlotExtraCost);
 
-	Method(IsCivEverActive);
-	Method(IsLeaderEverActive);
-	Method(IsUnitEverActive);
-	Method(IsBuildingEverActive);
+	ReadOnlyMethod(IsCivEverActive);
+	ReadOnlyMethod(IsLeaderEverActive);
+	ReadOnlyMethod(IsUnitEverActive);
+	ReadOnlyMethod(IsBuildingEverActive);
 
 	Method(CanDoControl);
 	Method(DoControl);
@@ -272,38 +273,38 @@ void CvLuaGame::Register(ScriptingApiCollection::Object& kType)
 	Method(DoMinorBuyout);
 	Method(DoMinorMarriage);
 
-	Method(GetBestWondersPlayer);
-	Method(GetBestPoliciesPlayer);
-	Method(GetBestGreatPeoplePlayer);
+	ReadOnlyMethod(GetBestWondersPlayer);
+	ReadOnlyMethod(GetBestPoliciesPlayer);
+	ReadOnlyMethod(GetBestGreatPeoplePlayer);
 
-	Method(IsEverAttackedTutorial);
+	ReadOnlyMethod(IsEverAttackedTutorial);
 
 	Method(GameplayDiplomacyAILeaderMessage);
 
-	Method(GetResourceUsageType);
+	ReadOnlyMethod(GetResourceUsageType);
 
-	Method(GetNumResourceTotalRequiredForUnit);
+	ReadOnlyMethod(GetNumResourceTotalRequiredForUnit);
 
-	Method(GetNumResourceRequiredForUnit);
-	Method(GetNumResourceRequiredForBuilding);
+	ReadOnlyMethod(GetNumResourceRequiredForUnit);
+	ReadOnlyMethod(GetNumResourceRequiredForBuilding);
 
-	Method(GetNumResourceRequiredForImprovement);
-	Method(GetNumResourceRequiredForRoute);
+	ReadOnlyMethod(GetNumResourceRequiredForImprovement);
+	ReadOnlyMethod(GetNumResourceRequiredForRoute);
 
-	Method(IsCombatWarned);
+	ReadOnlyMethod(IsCombatWarned);
 	Method(SetCombatWarned);
 
-	Method(GetAdvisorCounsel);
+	Method(GetAdvisorCounselRows); // GamecorePostAdapters.lua adapts it to GetAdvisorCounsel
 	Method(SetAdvisorRecommenderCity);
 
-	Method(IsUnitRecommended);
-	Method(IsBuildingRecommended);
-	Method(IsProjectRecommended);
+	ReadOnlyMethod(IsUnitRecommended);
+	ReadOnlyMethod(IsBuildingRecommended);
+	ReadOnlyMethod(IsProjectRecommended);
 
 	Method(SetAdvisorRecommenderTech);
-	Method(IsTechRecommended);
+	ReadOnlyMethod(IsTechRecommended);
 
-	Method(GetVariableCitySizeFromPopulation);
+	ReadOnlyMethod(GetVariableCitySizeFromPopulation);
 
 	Method(GetResearchAgreementCost);
 
@@ -315,28 +316,28 @@ void CvLuaGame::Register(ScriptingApiCollection::Object& kType)
 	Method(GetNumCitiesTechCostMod);
 	Method(GetNumCitiesTourismCostMod);
 
-	Method(GetBuildingYieldChange);
-	Method(GetBuildingYieldModifier);
-	Method(GetBuildingCorporateGPChange);
-	Method(GetBasicNeedsMedianModifierBuilding);
-	Method(GetGoldMedianModifierBuilding);
-	Method(GetScienceMedianModifierBuilding);
-	Method(GetCultureMedianModifierBuilding);
-	Method(GetReligiousUnrestModifierBuilding);
-	Method(GetBasicNeedsMedianModifierBuildingGlobal);
-	Method(GetGoldMedianModifierBuildingGlobal);
-	Method(GetScienceMedianModifierBuildingGlobal);
-	Method(GetCultureMedianModifierBuildingGlobal);
-	Method(GetReligiousUnrestModifierBuildingGlobal);
-	Method(GetMilitaryPromiseDuration);
+	ReadOnlyMethod(GetBuildingYieldChange);
+	ReadOnlyMethod(GetBuildingYieldModifier);
+	ReadOnlyMethod(GetBuildingCorporateGPChange);
+	ReadOnlyMethod(GetBasicNeedsMedianModifierBuilding);
+	ReadOnlyMethod(GetGoldMedianModifierBuilding);
+	ReadOnlyMethod(GetScienceMedianModifierBuilding);
+	ReadOnlyMethod(GetCultureMedianModifierBuilding);
+	ReadOnlyMethod(GetReligiousUnrestModifierBuilding);
+	ReadOnlyMethod(GetBasicNeedsMedianModifierBuildingGlobal);
+	ReadOnlyMethod(GetGoldMedianModifierBuildingGlobal);
+	ReadOnlyMethod(GetScienceMedianModifierBuildingGlobal);
+	ReadOnlyMethod(GetCultureMedianModifierBuildingGlobal);
+	ReadOnlyMethod(GetReligiousUnrestModifierBuildingGlobal);
+	ReadOnlyMethod(GetMilitaryPromiseDuration);
 	Method(GetExpansionPromiseDuration);
 	Method(GetBorderPromiseDuration);
-	Method(GetCorporationFounder);
+	ReadOnlyMethod(GetCorporationFounder);
 	Method(GetCorporationHeadquarters);
-	Method(GetNumCorporationsFounded);
-	Method(GetNumAvailableCorporations);
-	Method(GetSpyThreshold);
-	Method(GetGreatestPlayerResourceMonopoly);
+	ReadOnlyMethod(GetNumCorporationsFounded);
+	ReadOnlyMethod(GetNumAvailableCorporations);
+	ReadOnlyMethod(GetSpyThreshold);
+	ReadOnlyMethod(GetGreatestPlayerResourceMonopoly);
 
 	Method(GetWorldNumCitiesUnhappinessPercent);
 
@@ -348,16 +349,16 @@ void CvLuaGame::Register(ScriptingApiCollection::Object& kType)
 	Method(GetRenewDealGoldPerTurn);
 	Method(GetRenewDealResourceCount);
 
-	Method(GetUnitUpgradesTo);
+	ReadOnlyMethod(GetUnitUpgradesTo);
 
 	Method(GetCombatPrediction);
 
 	Method(GetTimeString);
 
-	Method(GetMinimumFaithNextPantheon);
+	ReadOnlyMethod(GetMinimumFaithNextPantheon);
 	Method(SetMinimumFaithNextPantheon);
 
-	Method(IsInSomeReligion);
+	ReadOnlyMethod(IsInSomeReligion);
 	Method(GetAvailablePantheonBeliefs);
 	Method(GetAvailableFounderBeliefs);
 	Method(GetAvailableFollowerBeliefs);
@@ -365,16 +366,16 @@ void CvLuaGame::Register(ScriptingApiCollection::Object& kType)
 	Method(GetAvailableBonusBeliefs);
 	Method(GetAvailableReformationBeliefs);
 
-	Method(GetNumFollowers);
-	Method(GetNumCitiesFollowing);
+	ReadOnlyMethod(GetNumFollowers);
+	ReadOnlyMethod(GetNumCitiesFollowing);
 
 	Method(GetBeliefsInReligion);
 	Method(GetNumReligionsStillToFound);
 	Method(BeliefIsInReligion);
-	Method(GetNumReligionsFounded);
+	ReadOnlyMethod(GetNumReligionsFounded);
 	Method(GetHolyCityForReligion);
 	Method(GetReligionName);
-	Method(GetFounderBenefitsReligion);
+	ReadOnlyMethod(GetFounderBenefitsReligion);
 
 	Method(FoundPantheon);
 	Method(EnhancePantheon);
@@ -385,13 +386,13 @@ void CvLuaGame::Register(ScriptingApiCollection::Object& kType)
 	Method(GetFounder);
 	Method(SetFounder);
 	Method(SetFoundYear);
-	Method(GetFoundYear);
+	ReadOnlyMethod(GetFoundYear);
 
 	Method(GetTurnsBetweenMinorCivElections);
 	Method(GetTurnsUntilMinorCivElection);
 
-	Method(GetNumActiveLeagues);
-	Method(GetNumLeaguesEverFounded);
+	ReadOnlyMethod(GetNumActiveLeagues);
+	ReadOnlyMethod(GetNumLeaguesEverFounded);
 	Method(GetLeague);
 	Method(GetActiveLeague);
 	Method(DoEnactResolution);
@@ -409,18 +410,18 @@ void CvLuaGame::Register(ScriptingApiCollection::Object& kType)
 	Method(CreateGreatWork);
 	Method(GetGreatWorkTooltip);
 	Method(GetGreatWorkName);
-	Method(GetGreatWorkType);
-	Method(GetGreatWorkClass);
-	Method(GetGreatWorkArtist);
+	ReadOnlyMethod(GetGreatWorkType);
+	ReadOnlyMethod(GetGreatWorkClass);
+	ReadOnlyMethod(GetGreatWorkArtist);
 	Method(GetGreatWorkEra);
 	Method(GetGreatWorkEraAbbreviation);
 	Method(GetGreatWorkEraShort);
-	Method(GetGreatWorkCreator);
+	ReadOnlyMethod(GetGreatWorkCreator);
 	Method(GetGreatWorkController);
 	Method(GetGreatWorkCurrentThemingBonus);
 	Method(GetArtifactName);
 
-	Method(GetNumFreePolicies);
+	ReadOnlyMethod(GetNumFreePolicies);
 
 	Method(GetLongestCityConnectionPlots);
 
@@ -429,12 +430,12 @@ void CvLuaGame::Register(ScriptingApiCollection::Object& kType)
 	Method(SelectedUnit_SpeculativePopupTradeRoute_Hide);
 	Method(MouseoverUnit);
 
-	Method(GetNumArchaeologySites);
-	Method(GetNumHiddenArchaeologySites);
+	ReadOnlyMethod(GetNumArchaeologySites);
+	ReadOnlyMethod(GetNumHiddenArchaeologySites);
 
 	Method(ExitLeaderScreen);
 
-	Method(GetDllGuid);
+	ReadOnlyMethod(GetDllGuid);
 	Method(ReloadGameDataDefines);
 	Method(ReloadCustomModOptions);
 	Method(IsCustomModOption);
@@ -444,53 +445,53 @@ void CvLuaGame::Register(ScriptingApiCollection::Object& kType)
 	Method(GetMinimumVassalTurns);
 	Method(GetNumTurnsBetweenVassals);
 	Method(GetMinimumVoluntaryVassalTurns);
-	Method(GetMinimumVassalTax);
-	Method(GetMaximumVassalTax);
+	ReadOnlyMethod(GetMinimumVassalTax);
+	ReadOnlyMethod(GetMaximumVassalTax);
 	Method(GetMinimumVassalLiberateTurns);
 	Method(GetMinimumVassalTaxTurns);
-	Method(GetVassalageEnabledEra);
+	ReadOnlyMethod(GetVassalageEnabledEra);
 
 	Method(AnyoneHasBelief);
-	Method(AnyoneHasBuilding);
+	ReadOnlyMethod(AnyoneHasBuilding);
 	Method(AnyoneHasBuildingClass);
-	Method(AnyoneHasAnyWonder);
-	Method(AnyoneHasWonder);
-	Method(GetCivilizationPlayer);
-	Method(AnyoneIsInEra);
-	Method(AnyoneHasReachedEra);
-	Method(AnyoneHasAnyNaturalWonder);
+	ReadOnlyMethod(AnyoneHasAnyWonder);
+	ReadOnlyMethod(AnyoneHasWonder);
+	ReadOnlyMethod(GetCivilizationPlayer);
+	ReadOnlyMethod(AnyoneIsInEra);
+	ReadOnlyMethod(AnyoneHasReachedEra);
+	ReadOnlyMethod(AnyoneHasAnyNaturalWonder);
 	Method(AnyoneHasNaturalWonder);
-	Method(AnyoneHasPolicy);
-	Method(AnyoneHasTenet);
-	Method(AnyoneHasPolicyBranch);
-	Method(AnyoneHasIdeology);
-	Method(AnyoneHasProject);
-	Method(AnyoneHasPantheon);
-	Method(AnyoneHasAnyReligion);
-	Method(AnyoneHasReligion);
+	ReadOnlyMethod(AnyoneHasPolicy);
+	ReadOnlyMethod(AnyoneHasTenet);
+	ReadOnlyMethod(AnyoneHasPolicyBranch);
+	ReadOnlyMethod(AnyoneHasIdeology);
+	ReadOnlyMethod(AnyoneHasProject);
+	ReadOnlyMethod(AnyoneHasPantheon);
+	ReadOnlyMethod(AnyoneHasAnyReligion);
+	ReadOnlyMethod(AnyoneHasReligion);
 	Method(IsResolutionPassed);
-	Method(AnyoneHasTech);
-	Method(AnyoneHasUnit);
-	Method(AnyoneHasUnitClass);
+	ReadOnlyMethod(AnyoneHasTech);
+	ReadOnlyMethod(AnyoneHasUnit);
+	ReadOnlyMethod(AnyoneHasUnitClass);
 
 	Method(FoundCorporation);
-	Method(CanFoundCorporation);
-	Method(IsCorporationFounded);
+	ReadOnlyMethod(CanFoundCorporation);
+	ReadOnlyMethod(IsCorporationFounded);
 
 	//Contracts
 	Method(DoUpdateContracts);
-	Method(GetNumActiveContracts);
-	Method(GetNumInactiveContracts);
-	Method(GetNumAvailableContracts);
-	Method(GetNumUnavailableContracts);
+	ReadOnlyMethod(GetNumActiveContracts);
+	ReadOnlyMethod(GetNumInactiveContracts);
+	ReadOnlyMethod(GetNumAvailableContracts);
+	ReadOnlyMethod(GetNumUnavailableContracts);
 	Method(GetActiveContract);
 	Method(GetInactiveContract);
-	Method(IsContractActive);
-	Method(IsContractAvailable);
+	ReadOnlyMethod(IsContractActive);
+	ReadOnlyMethod(IsContractAvailable);
 	Method(SetContractUnits);
 	Method(GetContractUnits);
-	Method(GetInactiveContractUnitList);
-	Method(GetActiveContractUnitList);
+	ReadOnlyMethod(GetInactiveContractUnitList);
+	ReadOnlyMethod(GetActiveContractUnitList);
 
 	Method(DoSpawnFreeCity);
 
@@ -501,14 +502,8 @@ void CvLuaGame::Register(ScriptingApiCollection::Object& kType)
 	Method(IsHost);
 	Method(GetTimeStringForYear);
 
-	Method(GetNumYieldTypes);
+	ReadOnlyMethod(GetNumYieldTypes);
 	Method(GetBaseUnitUpgradeCost);
-
-	Method(DeleteMPMP);
-	Method(CreateMPMP);
-	Method(WriteMPMP);
-	Method(CopyModDataToMPMP);
-	Method(AddUIAddinToMPMP);
 }
 //------------------------------------------------------------------------------
 
@@ -1034,7 +1029,7 @@ int CvLuaGame::lSetAdvisorBadAttackInterrupt(lua_State* L)
 {
 	bool bValue = lua_toboolean(L, 1);
 	gDLL->SetAdvisorBadAttackInterrupt(bValue);
-	return 1;
+	return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -1042,7 +1037,7 @@ int CvLuaGame::lSetAdvisorCityAttackInterrupt(lua_State* L)
 {
 	bool bValue = lua_toboolean(L, 1);
 	gDLL->SetAdvisorCityAttackInterrupt(bValue);
-	return 1;
+	return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -1105,7 +1100,7 @@ int CvLuaGame::lChangeNoNukesCount(lua_State* L)
 		iNumNukes = lua_tointeger(L, 2); // The incorrect (but as used by the game core .lua files) Game:ChangeNoNukesCount() usage
 
 	GC.getGame().changeNoNukesCount(iNumNukes);
-	return 1;
+	return 0;
 }
 //------------------------------------------------------------------------------
 //int getNukesExploded();
@@ -1124,7 +1119,7 @@ int CvLuaGame::lChangeNukesExploded(lua_State* L)
 		iNumNukes = lua_tointeger(L, 2); // The incorrect (but as used by the game core .lua files) Game:ChangeNukesExploded() usage
 
 	GC.getGame().changeNukesExploded(iNumNukes);
-	return 1;
+	return 0;
 }
 //------------------------------------------------------------------------------
 //int getMaxPopulation();
@@ -1226,7 +1221,7 @@ int CvLuaGame::lChangeActivePlayer(lua_State* L)
 		CvPreGame::setSlotStatus(eNewPlayer, SS_TAKEN);
 		GC.getGame().setActivePlayer(eNewPlayer, false /*bForceHotSeat*/, true /*bAutoplaySwitch*/);
 	}
-	return 1;
+	return 0;
 }
 //------------------------------------------------------------------------------
 //bool isScoreDirty();
@@ -1388,7 +1383,7 @@ int CvLuaGame::lSetPausePlayer(lua_State* L)
 		game.setPausePlayer((PlayerTypes)iPlayer);
 	}
 
-	return 1;
+	return 0;
 }
 //------------------------------------------------------------------------------
 //bool isPaused();
@@ -1715,7 +1710,33 @@ int CvLuaGame::lCalculateOptionsChecksum(lua_State* L)
 	return BasicLuaMethod(L, &CvGame::calculateOptionsChecksum);
 }
 //------------------------------------------------------------------------------
-int CvLuaGame::lGetReplayMessage(lua_State* L)
+namespace
+{
+	enum { colPlayer, colTurn, colType, colText, colHasPlots, MessageColumnCount };
+	const char* const MessageColumnNames[MessageColumnCount] = { "Player", "Turn", "Type", "Text", "HasPlots" };
+	enum { colMessage, colX, colY, PlotColumnCount };
+	const char* const PlotColumnNames[PlotColumnCount] = { "Message", "X", "Y" };
+
+	//! Adds the message's valid plots to plots, as rows of message iRow.
+	void AddReplayMessagePlots(ScriptCall::Table<PlotColumnCount>& plots, const CvReplayMessage* pMessage, int iRow)
+	{
+		for(unsigned int i = 0; i < pMessage->getNumPlots(); i++)
+		{
+			int iPlotX, iPlotY;
+			if(pMessage->getPlot(i, iPlotX, iPlotY))
+			{
+				plots.beginNextRow();
+				plots.set<colMessage>(iRow);
+				plots.set<colX>(iPlotX);
+				plots.set<colY>(iPlotY);
+			}
+		}
+	}
+}
+//------------------------------------------------------------------------------
+// GetReplayMessage(index) -> record {Player, Turn, Type, Text}, plus (if the message has plots) a table of {Message, X, Y}.
+// GamecorePostAdapters.lua turns the plots into the message's Plots field ({X, Y} records).
+int CvLuaGame::lGetReplayMessageRows(lua_State* L)
 {
 	CvGame& game = GC.getGame();
 	const size_t nReplayMessages = game.getNumReplayMessages();
@@ -1725,115 +1746,55 @@ int CvLuaGame::lGetReplayMessage(lua_State* L)
 	{
 		const CvReplayMessage* pMessage = game.getReplayMessage(idx);
 
-		lua_createtable(L, 0, 5);
-		const int t = lua_gettop(L);
-
-		lua_pushinteger(L, pMessage->getPlayer());
-		lua_setfield(L, t, "Player");
-
-		lua_pushinteger(L, pMessage->getTurn());
-		lua_setfield(L, t, "Turn");
-
-		lua_pushinteger(L, pMessage->getType());
-		lua_setfield(L, t, "Type");
-
+		ScriptCall::Record message = L->pushCreateRecord(colHasPlots);
+		message.setField(MessageColumnNames[colPlayer], pMessage->getPlayer());
+		message.setField(MessageColumnNames[colTurn], pMessage->getTurn());
+		message.setField(MessageColumnNames[colType], pMessage->getType());
 		const CvString& text = pMessage->getText();
 		if(text.GetLength() > 0)
-		{
-			lua_pushstring(L, text.c_str());
-			lua_setfield(L, t, "Text");
-		}
+			message.setField(MessageColumnNames[colText], text.c_str());
 
-		const unsigned int nPlots = pMessage->getNumPlots();
-		if(nPlots > 0)
-		{
-			lua_createtable(L, nPlots, 0);
-			int plots_idx = 1;
-			int plots_t = lua_gettop(L);
+		if(pMessage->getNumPlots() == 0)
+			return 1;
 
-			for(unsigned int i = 0; i < nPlots; i++)
-			{
-				int iPlotX, iPlotY;
-				if(pMessage->getPlot(i, iPlotX, iPlotY))
-				{
-					lua_createtable(L, 0, 2);
-					lua_pushinteger(L, iPlotX);
-					lua_setfield(L, -2, "X");
-					lua_pushinteger(L, iPlotY);
-					lua_setfield(L, -2, "Y");
-					lua_rawseti(L, plots_t, plots_idx++);
-				}
-			}
-
-			lua_setfield(L, t, "Plots");
-		}
-
-		return 1;
+		ScriptCall::Table<PlotColumnCount> plots = L->pushCreateTable(PlotColumnNames, pMessage->getNumPlots());
+		AddReplayMessagePlots(plots, pMessage, 1);
+		return 2;
 	}
 
 	return 0;
 }
 //------------------------------------------------------------------------------
-int CvLuaGame::lGetReplayMessages(lua_State* L)
+//------------------------------------------------------------------------------
+// GetReplayMessages() -> table of {Player, Turn, Type, Text, HasPlots}, table of {Message (row), X, Y}.
+// GamecorePostAdapters.lua turns them into the messages with their Plots fields.
+int CvLuaGame::lGetReplayMessagesRows(lua_State* L)
 {
 	CvGame& game = GC.getGame();
 	const unsigned int nMessages = game.getNumReplayMessages();
 
-	lua_createtable(L, nMessages, 0);
-	const int messages_t = lua_gettop(L);
-	int messages_idx = 1;
+	ScriptCall::Table<MessageColumnCount> messages = L->pushCreateTable(MessageColumnNames, nMessages);
+	ScriptCall::Table<PlotColumnCount> plots = L->pushCreateTable(PlotColumnNames);
 
 	for(unsigned int i = 0; i < nMessages; i++)
 	{
 		const CvReplayMessage* pMessage = game.getReplayMessage(i);
 
-		lua_createtable(L, 0, 5);
-		const int t = lua_gettop(L);
-
-		lua_pushinteger(L, pMessage->getPlayer());
-		lua_setfield(L, t, "Player");
-
-		lua_pushinteger(L, pMessage->getTurn());
-		lua_setfield(L, t, "Turn");
-
-		lua_pushinteger(L, pMessage->getType());
-		lua_setfield(L, t, "Type");
-
+		messages.beginNextRow();
+		messages.set<colPlayer>(pMessage->getPlayer());
+		messages.set<colTurn>(pMessage->getTurn());
+		messages.set<colType>(pMessage->getType());
 		const CvString& text = pMessage->getText();
 		if(text.GetLength() > 0)
+			messages.set<colText>(text.c_str());
+		if(pMessage->getNumPlots() > 0)
 		{
-			lua_pushstring(L, text.c_str());
-			lua_setfield(L, t, "Text");
+			messages.set<colHasPlots>(true);
+			AddReplayMessagePlots(plots, pMessage, i + 1);
 		}
-
-		const unsigned int nPlots = pMessage->getNumPlots();
-		if(nPlots > 0)
-		{
-			lua_createtable(L, nPlots, 0);
-			int idx = 1;
-			int plots_idx = lua_gettop(L);
-
-			for(unsigned int j = 0; j < nPlots; j++)
-			{
-				int iPlotX, iPlotY;
-				if(pMessage->getPlot(j, iPlotX, iPlotY))
-				{
-					lua_createtable(L, 0, 2);
-					lua_pushinteger(L, iPlotX);
-					lua_setfield(L, -2, "X");
-					lua_pushinteger(L, iPlotY);
-					lua_setfield(L, -2, "Y");
-					lua_rawseti(L, plots_idx, idx++);
-				}
-			}
-
-			lua_setfield(L, t, "Plots");
-		}
-
-		lua_rawseti(L, messages_t, messages_idx++);
 	}
 
-	return 1;
+	return 2;
 }
 //------------------------------------------------------------------------------
 //uint getNumReplayMessages();
@@ -1923,7 +1884,7 @@ int CvLuaGame::lDoMinorPledgeProtection(lua_State* L)
 	const bool bProtect = lua_toboolean(L, 3);
 	GC.getGame().DoMinorPledgeProtection((PlayerTypes)iMajor, (PlayerTypes)iMinor, bProtect);
 
-	return 1;
+	return 0;
 }
 //------------------------------------------------------------------------------
 //void DoMinorGoldGift(int iMinorCivID, int iGold);
@@ -1952,7 +1913,7 @@ int CvLuaGame::lDoMinorBullyGold(lua_State* L)
 	const int iMinor = lua_tointeger(L, 2);
 	GC.getGame().DoMinorBullyGold((PlayerTypes)iBully, (PlayerTypes)iMinor);
 
-	return 1;
+	return 0;
 }
 //------------------------------------------------------------------------------
 //void DoMinorBullyUnit(int iBullyCivID, int iMinorCivID);
@@ -1962,7 +1923,7 @@ int CvLuaGame::lDoMinorBullyUnit(lua_State* L)
 	const int iMinor = lua_tointeger(L, 2);
 	GC.getGame().DoMinorBullyUnit((PlayerTypes)iBully, (PlayerTypes)iMinor);
 
-	return 1;
+	return 0;
 }
 //void DoMinorBullyAnnex(int iBullyCivID, int iMinorCivID);
 int CvLuaGame::lDoMinorBullyAnnex(lua_State* L)
@@ -1971,7 +1932,7 @@ int CvLuaGame::lDoMinorBullyAnnex(lua_State* L)
 	const int iMinor = lua_tointeger(L, 2);
 	GC.getGame().DoMinorBullyAnnex((PlayerTypes)iBully, (PlayerTypes)iMinor);
 
-	return 1;
+	return 0;
 }
 //------------------------------------------------------------------------------
 //void DoMinorBuyout(int iMajorCivID, int iMinorCivID);
@@ -1981,7 +1942,7 @@ int CvLuaGame::lDoMinorBuyout(lua_State* L)
 	const int iMinor = lua_tointeger(L, 2);
 	GC.getGame().DoMinorBuyout((PlayerTypes)iMajor, (PlayerTypes)iMinor);
 
-	return 1;
+	return 0;
 }
 int CvLuaGame::lDoMinorMarriage(lua_State* L)
 {
@@ -1989,7 +1950,7 @@ int CvLuaGame::lDoMinorMarriage(lua_State* L)
 	const int iMinor = lua_tointeger(L, 2);
 	GC.getGame().DoMinorMarriage((PlayerTypes)iMajor, (PlayerTypes)iMinor);
 
-	return 1;
+	return 0;
 }
 //------------------------------------------------------------------------------
 //void GetBestWondersPlayer();
@@ -2022,7 +1983,7 @@ int CvLuaGame::lGameplayDiplomacyAILeaderMessage(lua_State* L)
 	const int iData1 = lua_tointeger(L, 3);
 	gDLL->GameplayDiplomacyAILeaderMessage((PlayerTypes) iPlayer, DIPLO_UI_STATE_DEFAULT_ROOT, "TEMP", (LeaderheadAnimationTypes) eMessage, iData1);
 
-	return 1;
+	return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -2144,56 +2105,41 @@ int CvLuaGame::lIsCombatWarned(lua_State* L)
 int CvLuaGame::lSetCombatWarned(lua_State* L)
 {
 	GC.getGame().SetCombatWarned(lua_toboolean(L, 1));
-	return 1;
+	return 0;
 }
 
 //------------------------------------------------------------------------------
-int CvLuaGame::lGetAdvisorCounsel(lua_State* L)
+// GetAdvisorCounsel() -> table of {Advisor, Index, Text}. GamecorePostAdapters.lua turns it into
+// { [advisor] = { [index] = text } } (indices from 0; each run of an advisor starts a new table).
+int CvLuaGame::lGetAdvisorCounselRows(lua_State* L)
 {
 	const PlayerTypes ePlayer = GC.getGame().getActivePlayer();
 	GC.getGame().GetAdvisorCounsel()->BuildCounselList(ePlayer);
-	lua_createtable(L, 0, 0);
-	int iTopLevelLua = lua_gettop(L);
+
+	enum { colAdvisor, colIndex, colText, colCount };
+	static const char* const columns[colCount] = { "Advisor", "Index", "Text" };
+	ScriptCall::Table<colCount> arr = L->pushCreateTable(columns);
 
 	AdvisorTypes eCurrentAdvisorType = NUM_ADVISOR_TYPES;
-	int iAdvisorTableLevel = -1;
 	int iAdvisorIndex = 0;
-	bool bTableOpen = false;
 	for(uint ui = 0; ui < GC.getGame().GetAdvisorCounsel()->m_aCounsel.size(); ui++)
 	{
-		if(GC.getGame().GetAdvisorCounsel()->m_aCounsel[ui].m_eAdvisor != eCurrentAdvisorType)
+		const AdvisorTypes eAdvisor = GC.getGame().GetAdvisorCounsel()->m_aCounsel[ui].m_eAdvisor;
+		if(eAdvisor != eCurrentAdvisorType)
 		{
-			// close out previous table
-			if(eCurrentAdvisorType != NUM_ADVISOR_TYPES)
-			{
-				ASSERT(bTableOpen, "Table should be open");
-				lua_rawseti(L, iTopLevelLua, eCurrentAdvisorType);
-				bTableOpen = false;
-			}
-
-			AdvisorTypes eNextAdvisorType = GC.getGame().GetAdvisorCounsel()->m_aCounsel[ui].m_eAdvisor;
-			if(eNextAdvisorType == NO_ADVISOR_TYPE)
+			if(eAdvisor == NO_ADVISOR_TYPE)
 			{
 				// no more valid advisor info. Bail out!
 				break;
 			}
-			eCurrentAdvisorType = eNextAdvisorType;
-			ASSERT(!bTableOpen, "table should be open");
-			lua_createtable(L, 0, 0);
-			bTableOpen = true;
-			iAdvisorTableLevel = lua_gettop(L);
+			eCurrentAdvisorType = eAdvisor;
 			iAdvisorIndex = 0;
 		}
 
-		ASSERT(bTableOpen, "Table should be open");
-		lua_pushstring(L, GC.getGame().GetAdvisorCounsel()->m_aCounsel[ui].m_strTxtKey);
-		lua_rawseti(L, iAdvisorTableLevel, iAdvisorIndex);
-		iAdvisorIndex++;
-	}
-
-	if(bTableOpen)
-	{
-		lua_rawseti(L, iTopLevelLua, eCurrentAdvisorType);
+		arr.beginNextRow();
+		arr.set<colAdvisor>(eAdvisor);
+		arr.set<colIndex>(iAdvisorIndex++);
+		arr.set<colText>(GC.getGame().GetAdvisorCounsel()->m_aCounsel[ui].m_strTxtKey);
 	}
 
 	return 1;
@@ -2204,7 +2150,7 @@ int CvLuaGame::lSetAdvisorRecommenderCity(lua_State* L)
 {
 	CvCity* pkCity = luaEx_toCity(L, 1);
 	GC.getGame().GetAdvisorRecommender()->UpdateCityRecommendations(pkCity);
-	return 1;
+	return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -2242,7 +2188,7 @@ int CvLuaGame::lSetAdvisorRecommenderTech(lua_State* L)
 {
 	PlayerTypes ePlayer = (PlayerTypes)lua_tointeger(L, 1);
 	GC.getGame().GetAdvisorRecommender()->UpdateTechRecommendations(ePlayer);
-	return 1;
+	return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -2753,7 +2699,7 @@ int CvLuaGame::lGetMinimumFaithNextPantheon(lua_State* L)
 int CvLuaGame::lSetMinimumFaithNextPantheon(lua_State* L)
 {
 	GC.getGame().GetGameReligions()->SetMinimumFaithNextPantheon(lua_tointeger(L, 1));
-	return 1;
+	return 0;
 }
 //------------------------------------------------------------------------------
 int CvLuaGame::lIsInSomeReligion(lua_State* L)
@@ -2771,17 +2717,14 @@ int CvLuaGame::lGetAvailablePantheonBeliefs(lua_State* L)
 {
 	PlayerTypes ePlayer = (PlayerTypes)luaL_optint(L, 1, GC.getGame().getActivePlayer());
 
-	lua_createtable(L, 0, 0);
-	const int t = lua_gettop(L);
-	int idx = 1;
+	ScriptCall::List arr = L->pushCreateList();
 
 	std::vector<BeliefTypes> availableBeliefs = GC.getGame().GetGameReligions()->GetAvailablePantheonBeliefs(ePlayer);
 	for(std::vector<BeliefTypes>::iterator it = availableBeliefs.begin();
 	        it!= availableBeliefs.end(); ++it)
 	{
 		const BeliefTypes eBelief = (*it);
-		lua_pushinteger(L, eBelief);
-		lua_rawseti(L, t, idx++);
+		arr.add(eBelief);
 	}
 
 	return 1;
@@ -2792,17 +2735,14 @@ int CvLuaGame::lGetAvailableFounderBeliefs(lua_State* L)
 	PlayerTypes ePlayer = (PlayerTypes)luaL_optint(L, 1, NO_PLAYER);
 	ReligionTypes eReligion = (ReligionTypes)luaL_optint(L, 2, NO_RELIGION);
 
-	lua_createtable(L, 0, 0);
-	const int t = lua_gettop(L);
-	int idx = 1;
+	ScriptCall::List arr = L->pushCreateList();
 
 	std::vector<BeliefTypes> availableBeliefs = GC.getGame().GetGameReligions()->GetAvailableFounderBeliefs(ePlayer, eReligion);
 	for(std::vector<BeliefTypes>::iterator it = availableBeliefs.begin();
 	        it!= availableBeliefs.end(); ++it)
 	{
 		const BeliefTypes eBelief = (*it);
-		lua_pushinteger(L, eBelief);
-		lua_rawseti(L, t, idx++);
+		arr.add(eBelief);
 	}
 
 	return 1;
@@ -2813,17 +2753,14 @@ int CvLuaGame::lGetAvailableFollowerBeliefs(lua_State* L)
 	PlayerTypes ePlayer = (PlayerTypes)luaL_optint(L, 1, NO_PLAYER);
 	ReligionTypes eReligion = (ReligionTypes)luaL_optint(L, 2, NO_RELIGION);
 
-	lua_createtable(L, 0, 0);
-	const int t = lua_gettop(L);
-	int idx = 1;
+	ScriptCall::List arr = L->pushCreateList();
 
 	std::vector<BeliefTypes> availableBeliefs = GC.getGame().GetGameReligions()->GetAvailableFollowerBeliefs(ePlayer, eReligion);
 	for(std::vector<BeliefTypes>::iterator it = availableBeliefs.begin();
 	        it!= availableBeliefs.end(); ++it)
 	{
 		const BeliefTypes eBelief = (*it);
-		lua_pushinteger(L, eBelief);
-		lua_rawseti(L, t, idx++);
+		arr.add(eBelief);
 	}
 
 	return 1;
@@ -2834,17 +2771,14 @@ int CvLuaGame::lGetAvailableEnhancerBeliefs(lua_State* L)
 	PlayerTypes ePlayer = (PlayerTypes)luaL_optint(L, 1, NO_PLAYER);
 	ReligionTypes eReligion = (ReligionTypes)luaL_optint(L, 2, NO_RELIGION);
 
-	lua_createtable(L, 0, 0);
-	const int t = lua_gettop(L);
-	int idx = 1;
+	ScriptCall::List arr = L->pushCreateList();
 
 	std::vector<BeliefTypes> availableBeliefs = GC.getGame().GetGameReligions()->GetAvailableEnhancerBeliefs(ePlayer, eReligion);
 	for(std::vector<BeliefTypes>::iterator it = availableBeliefs.begin();
 	        it!= availableBeliefs.end(); ++it)
 	{
 		const BeliefTypes eBelief = (*it);
-		lua_pushinteger(L, eBelief);
-		lua_rawseti(L, t, idx++);
+		arr.add(eBelief);
 	}
 
 	return 1;
@@ -2855,17 +2789,14 @@ int CvLuaGame::lGetAvailableBonusBeliefs(lua_State* L)
 	PlayerTypes ePlayer = (PlayerTypes)luaL_optint(L, 1, NO_PLAYER);
 	ReligionTypes eReligion = (ReligionTypes)luaL_optint(L, 2, NO_RELIGION);
 
-	lua_createtable(L, 0, 0);
-	const int t = lua_gettop(L);
-	int idx = 1;
+	ScriptCall::List arr = L->pushCreateList();
 
 	std::vector<BeliefTypes> availableBeliefs = GC.getGame().GetGameReligions()->GetAvailableBonusBeliefs(ePlayer, eReligion);
 	for(std::vector<BeliefTypes>::iterator it = availableBeliefs.begin();
 	        it!= availableBeliefs.end(); ++it)
 	{
 		const BeliefTypes eBelief = (*it);
-		lua_pushinteger(L, eBelief);
-		lua_rawseti(L, t, idx++);
+		arr.add(eBelief);
 	}
 
 	return 1;
@@ -2876,17 +2807,14 @@ int CvLuaGame::lGetAvailableReformationBeliefs(lua_State* L)
 	PlayerTypes ePlayer = (PlayerTypes)luaL_optint(L, 1, NO_PLAYER);
 	ReligionTypes eReligion = (ReligionTypes)luaL_optint(L, 2, NO_RELIGION);
 
-	lua_createtable(L, 0, 0);
-	const int t = lua_gettop(L);
-	int idx = 1;
+	ScriptCall::List arr = L->pushCreateList();
 
 	std::vector<BeliefTypes> availableBeliefs = GC.getGame().GetGameReligions()->GetAvailableReformationBeliefs(ePlayer, eReligion);
 	for(std::vector<BeliefTypes>::iterator it = availableBeliefs.begin();
 	        it!= availableBeliefs.end(); ++it)
 	{
 		const BeliefTypes eBelief = (*it);
-		lua_pushinteger(L, eBelief);
-		lua_rawseti(L, t, idx++);
+		arr.add(eBelief);
 	}
 
 	return 1;
@@ -2915,9 +2843,7 @@ int CvLuaGame::lGetBeliefsInReligion(lua_State* L)
 	ReligionTypes eReligion = (ReligionTypes)lua_tointeger(L, 1);
 	const CvReligion* pReligion = GC.getGame().GetGameReligions()->GetReligion(eReligion, NO_PLAYER);
 
-	lua_createtable(L, 0, 0);
-	const int t = lua_gettop(L);
-	int idx = 1;
+	ScriptCall::List arr = L->pushCreateList();
 
 	if (pReligion != NULL)
 	{
@@ -2925,8 +2851,7 @@ int CvLuaGame::lGetBeliefsInReligion(lua_State* L)
 		for (int iI = 0; iI < beliefs.GetNumBeliefs(); iI++)
 		{
 			const BeliefTypes eBelief = beliefs.GetBelief(iI);
-			lua_pushinteger(L, eBelief);
-			lua_rawseti(L, t, idx++);
+			arr.add(eBelief);
 		}
 	}
 
@@ -3213,7 +3138,7 @@ int CvLuaGame::lDoEnactResolution(lua_State* L)
 		
 		pLeague->DoEnactResolutionPublic(&fakeProposal);
 	}
-	return 1;
+	return 0;
 }
 int CvLuaGame::lDoRepealResolution(lua_State* L)
 {
@@ -3231,7 +3156,7 @@ int CvLuaGame::lDoRepealResolution(lua_State* L)
 			pLeague->DoRepealResolutionPublic(&fakeProposal);
 		}
 	}
-	return 1;
+	return 0;
 }
 
 int CvLuaGame::lIsBeliefValid(lua_State* L)
@@ -3300,7 +3225,7 @@ int CvLuaGame::lScorePolicyBranch(lua_State* L)
 //------------------------------------------------------------------------------
 int CvLuaGame::lIsProcessingMessages(lua_State* L)
 {
-	lua_pushboolean(L, gDLL->IsProcessingGameCoreMessages());
+	lua_pushboolean(L, gUI->isProcessingMessages());
 	return 1;
 }
 //------------------------------------------------------------------------------
@@ -3538,41 +3463,24 @@ int CvLuaGame::lGetTradeRoute(lua_State* L)
 		CvCity* pToCity = GC.getMap().plot(pConnection->m_iDestX, pConnection->m_iDestY)->getPlotCity();
 		CvPlayer* pToPlayer = &GET_PLAYER(pToCity->getOwner());
 
-		lua_createtable(L, 0, 0);
-		const int t = lua_gettop(L);
+		ScriptCall::Record rec = L->pushCreateRecord(28);
 
-		lua_pushinteger(L, pConnection->m_eConnectionType);
-		lua_setfield(L, t, "TradeConnectionType");
-		lua_pushinteger(L, pConnection->m_eDomain);
-		lua_setfield(L, t, "Domain");
-		lua_pushinteger(L, pFromPlayer->getCivilizationType());
-		lua_setfield(L, t, "FromCivilizationType");
-		lua_pushinteger(L , pFromPlayer->GetID());
-		lua_setfield(L, t, "FromID");
-		lua_pushstring(L, pFromCity->getName());
-		lua_setfield(L, t, "FromCityName");
-		luaEx_pushCity(L, pFromCity);
-		lua_setfield(L, t, "FromCity");
-		lua_pushinteger(L, GET_PLAYER(pConnection->m_eDestOwner).getCivilizationType());
-		lua_setfield(L, t, "ToCivilizationType");
-		lua_pushinteger(L, pToPlayer->GetID());
-		lua_setfield(L, t, "ToID");
-		lua_pushstring(L, pToCity->getName());
-		lua_setfield(L, t, "ToCityName");
-		luaEx_pushCity(L, pToCity);
-		lua_setfield(L, t, "ToCity");
-		lua_pushinteger(L, pFromPlayer->GetTrade()->GetTradeConnectionValueTimes100(*pConnection, YIELD_GOLD, true));
-		lua_setfield(L, t, "FromGPT");
-		lua_pushinteger(L, pToPlayer->GetTrade()->GetTradeConnectionValueTimes100(*pConnection, YIELD_GOLD, false));
-		lua_setfield(L, t, "ToGPT");
-		lua_pushinteger(L, pToPlayer->GetTrade()->GetTradeConnectionValueTimes100(*pConnection, YIELD_FOOD, false));
-		lua_setfield(L, t, "ToFood");
-		lua_pushinteger(L, pToPlayer->GetTrade()->GetTradeConnectionValueTimes100(*pConnection, YIELD_PRODUCTION, false));
-		lua_setfield(L, t, "ToProduction");
-		lua_pushinteger(L, pFromPlayer->GetTrade()->GetTradeConnectionValueTimes100(*pConnection, YIELD_SCIENCE, true));
-		lua_setfield(L, t, "FromScience");
-		lua_pushinteger(L, pToPlayer->GetTrade()->GetTradeConnectionValueTimes100(*pConnection, YIELD_SCIENCE, false));
-		lua_setfield(L, t, "ToScience");
+		rec.setField("TradeConnectionType", pConnection->m_eConnectionType);
+		rec.setField("Domain", pConnection->m_eDomain);
+		rec.setField("FromCivilizationType", pFromPlayer->getCivilizationType());
+		rec.setField("FromID", pFromPlayer->GetID());
+		rec.setField("FromCityName", pFromCity->getName());
+		rec.setField("FromCity", luaEx_valueCity(pFromCity));
+		rec.setField("ToCivilizationType", GET_PLAYER(pConnection->m_eDestOwner).getCivilizationType());
+		rec.setField("ToID", pToPlayer->GetID());
+		rec.setField("ToCityName", pToCity->getName());
+		rec.setField("ToCity", luaEx_valueCity(pToCity));
+		rec.setField("FromGPT", pFromPlayer->GetTrade()->GetTradeConnectionValueTimes100(*pConnection, YIELD_GOLD, true));
+		rec.setField("ToGPT", pToPlayer->GetTrade()->GetTradeConnectionValueTimes100(*pConnection, YIELD_GOLD, false));
+		rec.setField("ToFood", pToPlayer->GetTrade()->GetTradeConnectionValueTimes100(*pConnection, YIELD_FOOD, false));
+		rec.setField("ToProduction", pToPlayer->GetTrade()->GetTradeConnectionValueTimes100(*pConnection, YIELD_PRODUCTION, false));
+		rec.setField("FromScience", pFromPlayer->GetTrade()->GetTradeConnectionValueTimes100(*pConnection, YIELD_SCIENCE, true));
+		rec.setField("ToScience", pToPlayer->GetTrade()->GetTradeConnectionValueTimes100(*pConnection, YIELD_SCIENCE, false));
 
 		ReligionTypes eToReligion = NO_RELIGION;
 		int iToPressure = 0;
@@ -3586,34 +3494,22 @@ int CvLuaGame::lGetTradeRoute(lua_State* L)
 		iToPressure /= /*10*/ GD_INT_GET(RELIGION_MISSIONARY_PRESSURE_MULTIPLIER);
 		iFromPressure /= /*10*/ GD_INT_GET(RELIGION_MISSIONARY_PRESSURE_MULTIPLIER);
 
-		lua_pushinteger(L, eToReligion);
-		lua_setfield(L, t, "ToReligion");
-		lua_pushinteger(L, iToPressure);
-		lua_setfield(L, t, "ToPressure");
-		lua_pushinteger(L, eFromReligion);
-		lua_setfield(L, t, "FromReligion");
-		lua_pushinteger(L, iFromPressure);
-		lua_setfield(L, t, "FromPressure");
+		rec.setField("ToReligion", eToReligion);
+		rec.setField("ToPressure", iToPressure);
+		rec.setField("FromReligion", eFromReligion);
+		rec.setField("FromPressure", iFromPressure);
 		int iToDelta = (pFromCity->getYieldRateTimes100(YIELD_TOURISM) / 100) * pFromPlayer->GetCulture()->GetTourismModifierWith(pToPlayer->GetID(), true, true, false, true, true);
 		int iFromDelta = (pToCity->getYieldRateTimes100(YIELD_TOURISM) / 100) * pToPlayer->GetCulture()->GetTourismModifierWith(pFromPlayer->GetID(), true, true, false, true, true);
 
-		lua_pushinteger(L, iFromDelta);
-		lua_setfield(L, t, "FromTourism");
-		lua_pushinteger(L, iToDelta);
-		lua_setfield(L, t, "ToTourism");
+		rec.setField("FromTourism", iFromDelta);
+		rec.setField("ToTourism", iToDelta);
 
-		lua_pushinteger(L, pConnection->m_iTurnRouteComplete - GC.getGame().getGameTurn());
-		lua_setfield(L, t, "TurnsLeft");
-		lua_pushinteger(L, pConnection->m_unitID);
-		lua_setfield(L, t, "UnitID");
-		lua_pushboolean(L, pConnection->m_bTradeUnitRecalled);
-		lua_setfield(L, t, "IsRecalled");
-		lua_pushinteger(L, pConnection->m_iCircuitsCompleted);
-		lua_setfield(L, t, "CircuitsCompleted");
-		lua_pushinteger(L, pConnection->m_iCircuitsToComplete);
-		lua_setfield(L, t, "CircuitsToComplete");
-		lua_pushboolean(L, pConnection->m_bTradeUnitMovingForward);
-		lua_setfield(L, t, "MovingForward");
+		rec.setField("TurnsLeft", pConnection->m_iTurnRouteComplete - GC.getGame().getGameTurn());
+		rec.setField("UnitID", pConnection->m_unitID);
+		rec.setField("IsRecalled", pConnection->m_bTradeUnitRecalled);
+		rec.setField("CircuitsCompleted", pConnection->m_iCircuitsCompleted);
+		rec.setField("CircuitsToComplete", pConnection->m_iCircuitsToComplete);
+		rec.setField("MovingForward", pConnection->m_bTradeUnitMovingForward);
 
 
 		return 1;
@@ -3724,30 +3620,10 @@ int CvLuaGame::lSpewTestEvents(lua_State* L)
 	watch.StartPerfTest();
 
 	if (iLimit > 0) {
-		for (int i = 0; i < iLimit; ++i) {
-			ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-			if (pkScriptSystem) {
-				CvLuaArgsHandle args;
-				args->Push(-1);
-				args->Push(-1);
-				args->Push(-1);
-				args->Push(-1);
-
-				bool bResult = false;
-				LuaSupport::CallHook(pkScriptSystem, "TestEvent", args.get(), bResult);
-			}
-		}
+		for (int i = 0; i < iLimit; ++i)
+			ScriptingEvents.TestEvent.Hook(-1, -1, -1, -1);
 	} else {
-		ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-		if (pkScriptSystem) {
-			CvLuaArgsHandle args;
-			args->Push(-1);
-			args->Push(-1);
-			args->Push(-1);
-			args->Push(-1);
-
-			LuaSupport::CallAccumulator(pkScriptSystem, "TestAccumulator", args.get(), iValue);
-		}
+		iValue = ScriptingEvents.TestAccumulator.Accumulate(-1, -1, -1, -1);
 	}
 
 	watch.EndPerfTest();
@@ -3974,7 +3850,7 @@ int CvLuaGame::lFoundCorporation(lua_State* L)
 	const CorporationTypes eCorporation = static_cast<CorporationTypes>(luaL_checkint(L, 2));
 	CvCity* pkCity = luaEx_toCity(L, 3);
 	GC.getGame().GetGameCorporations()->FoundCorporation(ePlayer, eCorporation, pkCity);
-	return 1;
+	return 0;
 }
 
 int CvLuaGame::lCanFoundCorporation(lua_State* L)
@@ -4078,8 +3954,9 @@ int CvLuaGame::lGetContractUnits(lua_State* L)
 //------------------------------------------------------------------------------
 int CvLuaGame::lGetInactiveContractUnitList(lua_State* L)
 {
-	lua_createtable(L, 0, 0);
-	int contractunits_idx = 1;
+	enum { col_Contract, col_Unit, col_NumUnits, col_count };
+	static const char* const col_names[col_count] = { "Contract", "Unit", "NumUnits" };
+	ScriptCall::Table<col_count> arr = L->pushCreateTable(col_names);
 	
 	for(int i = 0; i < GC.getNumContractInfos(); i++)
 	{
@@ -4099,19 +3976,14 @@ int CvLuaGame::lGetInactiveContractUnitList(lua_State* L)
 				if(iNumContractUnits <= 0)
 					continue;
 
-				lua_createtable(L, 0, 0);
-				const int t = lua_gettop(L);
+				arr.beginNextRow();
 
-				lua_pushinteger(L, eContract);
-				lua_setfield(L, t, "Contract");
+				arr.set<col_Contract>(eContract);
 
-				lua_pushinteger(L, eUnit);
-				lua_setfield(L, t, "Unit");
+				arr.set<col_Unit>(eUnit);
 
-				lua_pushinteger(L, iNumContractUnits);
-				lua_setfield(L, t, "NumUnits");
+				arr.set<col_NumUnits>(iNumContractUnits);
 
-				lua_rawseti(L, -2, contractunits_idx++);
 			}
 		}	
 	}
@@ -4121,9 +3993,10 @@ int CvLuaGame::lGetInactiveContractUnitList(lua_State* L)
 //------------------------------------------------------------------------------
 int CvLuaGame::lGetActiveContractUnitList(lua_State* L)
 {
+	enum { col_Contract, col_Unit, col_NumUnits, col_count };
+	static const char* const col_names[col_count] = { "Contract", "Unit", "NumUnits" };
 
-	lua_createtable(L, 0, 0);
-	int contractunits_idx = 1;
+	ScriptCall::Table<col_count> arr = L->pushCreateTable(col_names);
 
 	for(int i = 0; i < GC.getNumContractInfos(); i++)
 	{
@@ -4143,19 +4016,14 @@ int CvLuaGame::lGetActiveContractUnitList(lua_State* L)
 				if(iNumContractUnits <= 0)
 					continue;
 
-				lua_createtable(L, 0, 0);
-				const int t = lua_gettop(L);
+				arr.beginNextRow();
 
-				lua_pushinteger(L, eContract);
-				lua_setfield(L, t, "Contract");
+				arr.set<col_Contract>(eContract);
 
-				lua_pushinteger(L, eUnit);
-				lua_setfield(L, t, "Unit");
+				arr.set<col_Unit>(eUnit);
 
-				lua_pushinteger(L, iNumContractUnits);
-				lua_setfield(L, t, "NumUnits");
+				arr.set<col_NumUnits>(iNumContractUnits);
 
-				lua_rawseti(L, -2, contractunits_idx++);
 			}
 		}	
 	}
@@ -4235,12 +4103,6 @@ int CvLuaGame::lGetBaseUnitUpgradeCost(lua_State* L)
 	lua_pushinteger(L, max(iCost, iDivisor));
 	return 1;
 }
-
-LUAAPIIMPL(Game, DeleteMPMP)
-LUAAPIIMPL(Game, CreateMPMP)
-LUAAPIIMPL(Game, WriteMPMP)
-LUAAPIIMPL(Game, CopyModDataToMPMP)
-LUAAPIIMPL(Game, AddUIAddinToMPMP)
 
 LuaTypes_DefineStatic( CvGame, CvLuaGame );
 REGISTER_SCRIPTING_LIBRARY(Game, CvLuaGame::RegisterType);

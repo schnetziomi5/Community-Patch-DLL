@@ -11,11 +11,7 @@
 #include "CvCitySpecializationAI.h"
 #include "CvDiplomacyAI.h"
 #include "CvMinorCivAI.h"
-#include "ICvDLLUserInterface.h"
 #include "CvSpanSerialization.h"
-
-// must be included after all other headers
-#include "LintFree.h"
 
 //------------------------------------------------------------------------------
 CvAIGrandStrategyXMLEntry::CvAIGrandStrategyXMLEntry(void):

@@ -16,7 +16,6 @@
 #include "CvPlot.h"
 #include "CvTeam.h"
 #include "CvGameCoreUtils.h"
-#include "ICvDLLUserInterface.h"
 #include "CvInfos.h"
 #include "CvAStar.h"
 #include "CvAIOperation.h"
@@ -38,16 +37,13 @@
 
 #include "CvDistanceMap.h"
 
-// Include this after all other headers.
-#include "LintFree.h"
-
 // statics
 
 static CvEnumMap<PlayerTypes, CvPlayerAI> s_players;
 
 CvPlayerAI& CvPlayerAI::getPlayer(PlayerTypes ePlayer)
 {
-	PRECONDITION(ePlayer != NO_PLAYER, "Player is not assigned a valid value");
+	PRECONDITION(ePlayer > NO_PLAYER, "Player is not assigned a valid value");
 	PRECONDITION(ePlayer < MAX_PLAYERS, "Player is not assigned a valid value");
 
 	if (ePlayer <= NO_PLAYER || ePlayer >= MAX_PLAYERS)
@@ -300,15 +296,7 @@ void CvPlayerAI::AI_unitUpdate(bool bUpdateHomelandAI)
 {
 	AI_repairGarrisonLinks();
 
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
-	{
-		CvLuaArgsHandle args;
-		args->Push(GetID());
-
-		bool bResult = false;
-		LuaSupport::CallHook(pkScriptSystem, "PlayerPreAIUnitUpdate", args.get(), bResult);
-	}
+	ScriptingEvents.PlayerPreAIUnitUpdate.Hook(GetID());
 
 	// this was a !hasBusyUnit around the entire rest of the function, so I tried to make it a bit flatter.
 	if(hasBusyUnitOrCity())
@@ -599,14 +587,11 @@ void CvPlayerAI::AI_chooseFreeTech()
 
 	if (MOD_EVENTS_AI_OVERRIDE_TECH && eBestTech == NO_TECH)
 	{
-		int iValue = 0;
-		if (GAMEEVENTINVOKE_VALUE(iValue, GAMEEVENT_AiOverrideChooseNextTech, GetID(), true) == GAMEEVENTRETURN_VALUE)
+		int iValue = ScriptingEvents.AiOverrideChooseNextTech.Accumulate(GetID(), true);
+		// Defend against modder stupidity!
+		if (iValue >= 0 && iValue < GC.getNumTechInfos() && !GET_TEAM(getTeam()).GetTeamTechs()->HasTech((TechTypes) iValue))
 		{
-			// Defend against modder stupidity!
-			if (iValue >= 0 && iValue < GC.getNumTechInfos() && !GET_TEAM(getTeam()).GetTeamTechs()->HasTech((TechTypes) iValue))
-			{
-				eBestTech = (TechTypes)iValue;
-			}
+			eBestTech = (TechTypes)iValue;
 		}
 	}
 
@@ -655,14 +640,11 @@ void CvPlayerAI::AI_chooseResearch()
 	{
 		if (MOD_EVENTS_AI_OVERRIDE_TECH && eBestTech == NO_TECH) 
 		{
-			int iValue = 0;
-			if (GAMEEVENTINVOKE_VALUE(iValue, GAMEEVENT_AiOverrideChooseNextTech, GetID(), false) == GAMEEVENTRETURN_VALUE) 
+			int iValue = ScriptingEvents.AiOverrideChooseNextTech.Accumulate(GetID(), false);
+			// Defend against modder stupidity!
+			if (iValue >= 0 && iValue < GC.getNumTechInfos() && !GET_TEAM(getTeam()).GetTeamTechs()->HasTech((TechTypes) iValue)) 
 			{
-				// Defend against modder stupidity!
-				if (iValue >= 0 && iValue < GC.getNumTechInfos() && !GET_TEAM(getTeam()).GetTeamTechs()->HasTech((TechTypes) iValue)) 
-				{
-					eBestTech = (TechTypes)iValue;
-				}
+				eBestTech = (TechTypes)iValue;
 			}
 		}
 
@@ -1159,7 +1141,7 @@ void CvPlayerAI::AI_DoEventChoice(EventTypes eChosenEvent)
 				pLog->Msg(strBaseString);
 			}
 			//Lua Hook
-			if (GAMEEVENTINVOKE_TESTANY(GAMEEVENT_OverrideAIEventChoice, GetID(), eChosenEvent) == GAMEEVENTRETURN_TRUE) 
+			if (ScriptingEvents.OverrideAIEventChoice.TestAny(GetID(), eChosenEvent)) 
 			{
 				return;
 			}
@@ -3521,9 +3503,9 @@ CvPlot* CvPlayerAI::FindBestMusicianTargetPlot(CvUnit* pMusician, PlayerTypes& e
 	return pBestPlot;
 }
 
-priority_queue<SPlotWithScore> CvPlayerAI::GetBestCultureBombPlots(const UnitTypes eUnit, const vector<CvPlot*>& vPlotsToAvoid, bool bCheckDanger)
+PlotHeap CvPlayerAI::GetBestCultureBombPlots(const UnitTypes eUnit, const vector<CvPlot*>& vPlotsToAvoid, bool bCheckDanger)
 {
-	priority_queue<SPlotWithScore> goodPlots;
+	PlotHeap goodPlots;
 	if (eUnit == NO_UNIT)
 		return goodPlots;
 
@@ -3751,7 +3733,7 @@ const vector<CvPlot*>& CvPlayerAI::GetTopCitadelPlotsCached()
 	const UnitTypes eGeneral = GetSpecificUnitType(eGeneralClass);
 
 	m_vCurrentCitadelTargets.clear();
-	priority_queue<SPlotWithScore> goodPlots = GetBestCultureBombPlots(eGeneral, vector<CvPlot*>(), false);
+	PlotHeap goodPlots = GetBestCultureBombPlots(eGeneral, vector<CvPlot*>(), false);
 	for (int i = 0; i < MAX_CANDIDATES && !goodPlots.empty(); i++)
 	{
 		SPlotWithScore candidate = goodPlots.top();
@@ -3779,7 +3761,7 @@ CvPlot* CvPlayerAI::FindBestCultureBombPlot(CvUnit* pUnit, const vector<CvPlot*>
 	if (!pUnit)
 		return NULL;
 
-	priority_queue<SPlotWithScore> goodPlots = GetBestCultureBombPlots(pUnit->getUnitType(), vPlotsToAvoid, true);
+	PlotHeap goodPlots = GetBestCultureBombPlots(pUnit->getUnitType(), vPlotsToAvoid, true);
 
 	if (goodPlots.empty())
 		return NULL;

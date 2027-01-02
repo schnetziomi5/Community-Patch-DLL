@@ -12,15 +12,14 @@
 #ifndef CIV5_CITY_H
 #define CIV5_CITY_H
 
-#include "LinkedList.h"
+#include "Utils/LinkedList_GameCore.h"
 #include "CvUnit.h"
 #include "CvAIOperation.h"
-#include "CvEnumSerialization.h"
-#include "FStlContainerSerialization.h"
-#include "FAutoVariable.h"
 #include "CvPreGame.h"
 #include "CvSerialize.h"
+#include "VPSyncArchive.h"
 #include "Lua/!CvScriptingUID.h"
+#include "Interface/VPObjectImplementations.h"
 
 // 0 = center of city, 1-6 = the edge of city on points, 7-12 = one tile out
 #define NUM_CITY_BUILDING_DISPLAY_SLOTS (13)
@@ -77,6 +76,11 @@ public:
 	CvCity();
 	virtual ~CvCity();
 	static const char* getTypeName() { return "City"; }
+	//! The object as the engine sees it.
+	ICity* getInterface() const { return &m_interface; }
+	//! For the calls to the engine: gEvents->...(*pCity, ...)
+	operator ICity&() const { return m_interface; }
+	operator CityHandle() const { return m_interface.getHandle(); }
 	
 
 	enum eUpdateMode {
@@ -1660,10 +1664,9 @@ public:
 	void changeDamageReductionFlat(int iChange);
 
 	int GetMaxHitPoints() const;
-	const CvSyncArchive<CvCity>& getSyncArchive() const;
-	CvSyncArchive<CvCity>& getSyncArchive();
-	std::string debugDump(const FAutoVariableBase&) const;
-	std::string stackTraceRemark(const FAutoVariableBase&) const;
+	VPSyncArchive& getSyncArchive() { return m_syncArchive; }
+	// Describes the object for the desync log, with details that may matter for that member (may be empty)
+	std::string debugDump(const std::string& varName) const;
 
 	bool IsBusy() const;
 	// Combat related
@@ -2181,7 +2184,7 @@ protected:
 	bool m_bOwedCultureBuilding;
 	bool m_bOwedFoodBuilding;
 
-	mutable FFastSmallFixedList< OrderData, 25, true, c_eCiv5GameplayDLL > m_orderQueue;
+	mutable VPArrayList<OrderData> m_orderQueue;
 
 	vector<SCityExtraYields> m_yieldChanges; //[NUM_YIELD_TYPES]
 
@@ -2281,13 +2284,9 @@ private:
 	// Prevent copying due to dynamic memory allocation
 	CvCity(const CvCity&);
 	CvCity& operator=(const CvCity&);
-};
 
-namespace FSerialization
-{
-	void SyncCities();
-	void ClearCityDeltas();
-}
+	mutable CityImplementation m_interface;
+};
 
 SYNC_ARCHIVE_BEGIN(CvCity)
 SYNC_ARCHIVE_VAR(PlayerTypes, m_eOwner)

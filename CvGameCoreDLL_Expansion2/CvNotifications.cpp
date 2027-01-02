@@ -10,16 +10,9 @@
 #include "CvPlayer.h"
 #include "CvCity.h"
 #include "CvDiplomacyAI.h"
-#include "FStlContainerSerialization.h"
-#include "ICvDLLUserInterface.h"
-#include "CvEnumSerialization.h"
-#include "CvDllPlot.h"
 #if defined(MOD_ACTIVE_DIPLOMACY)
 #include "CvDiplomacyRequests.h"
 #endif
-
-// Include this after all other headers.
-#include "LintFree.h"
 
 ///
 template<typename NotificationT, typename Visitor>
@@ -309,12 +302,11 @@ int CvNotifications::Add(NotificationTypes eNotificationType, const char* strMes
 				CvPlot* pPlot = GC.getMap().plot(iX, iY);
 				if(pPlot != NULL)
 				{
-					CvInterfacePtr<ICvPlot1> pDllPlot(new CvDllPlot(pPlot));
-					gDLL->GameplayDoFX(pDllPlot.get());
+					gEvents->DoFX(pPlot->GetPlotIndex());
 				}
 				else
 				{
-					gDLL->GameplayDoFX(NULL);
+					gEvents->DoFX(-1);
 				}
 
 
@@ -744,8 +736,7 @@ void CvNotifications::Activate(Notification& notification)
 		CvCity* pCity = GET_PLAYER(m_ePlayer).getCapitalCity();
 		if(pCity)
 		{
-			CvInterfacePtr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(pCity->plot());
-			GC.GetEngineUserInterface()->lookAt(pDllPlot.get(), CAMERALOOKAT_NORMAL);
+			gUI->lookAt(*pCity->plot(), CAMERALOOKAT_NORMAL);
 		}
 	}
 	break;
@@ -786,15 +777,13 @@ void CvNotifications::Activate(Notification& notification)
 		CvPlot* pPlot = GC.getMap().plot(notification.m_iX, notification.m_iY);
 		if(pPlot)
 		{
-			CvInterfacePtr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(pPlot);
-			GC.GetEngineUserInterface()->lookAt(pDllPlot.get(), CAMERALOOKAT_NORMAL);
-			gDLL->GameplayDoFX(pDllPlot.get());
+			gUI->lookAt(*pPlot, CAMERALOOKAT_NORMAL);
+			gEvents->DoFX(pPlot->GetPlotIndex());
 		}
 
 		PlayerTypes ePlayer = (PlayerTypes)notification.m_iGameDataIndex;
 		if (GET_PLAYER(ePlayer).isAlive())
 		{
-			GC.GetEngineUserInterface()->SetTempString(notification.m_strMessage);
 			CvPopupInfo kPopup(BUTTONPOPUP_CITY_STATE_MESSAGE, notification.m_iGameDataIndex, iQuestFlags);
 			GC.GetEngineUserInterface()->AddPopup(kPopup);
 		}
@@ -858,9 +847,8 @@ void CvNotifications::Activate(Notification& notification)
 			CvPlot* pPlot = GC.getMap().plot(notification.m_iX, notification.m_iY);
 			if (pPlot)
 			{
-				CvInterfacePtr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(pPlot);
-				GC.GetEngineUserInterface()->lookAt(pDllPlot.get(), CAMERALOOKAT_NORMAL);
-				gDLL->GameplayDoFX(pDllPlot.get());
+				gUI->lookAt(*pPlot, CAMERALOOKAT_NORMAL);
+				gEvents->DoFX(pPlot->GetPlotIndex());
 			}
 		}
 	}
@@ -873,12 +861,10 @@ void CvNotifications::Activate(Notification& notification)
 			CvPlot* pPlot = pUnit->plot();
 			if(pPlot)
 			{
-				CvInterfacePtr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(pPlot);
-				CvInterfacePtr<ICvUnit1> pDllUnit = GC.WrapUnitPointer(pUnit);
 
-				GC.GetEngineUserInterface()->lookAt(pDllPlot.get(), CAMERALOOKAT_NORMAL);
-				GC.GetEngineUserInterface()->selectUnit(pDllUnit.get(), false);
-				gDLL->GameplayDoFX(pDllPlot.get());
+				gUI->lookAt(*pPlot, CAMERALOOKAT_NORMAL);
+				gUI->selectUnit(*pUnit, false);
+				gEvents->DoFX(pPlot->GetPlotIndex());
 			}
 		}
 	}
@@ -1136,10 +1122,9 @@ void CvNotifications::Activate(Notification& notification)
 		CvPlot* pPlot = GC.getMap().plot(notification.m_iX, notification.m_iY);
 		if(pPlot)
 		{
-			CvInterfacePtr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(pPlot);
 
-			GC.GetEngineUserInterface()->lookAt(pDllPlot.get(), CAMERALOOKAT_NORMAL);
-			gDLL->GameplayDoFX(pDllPlot.get());
+			gUI->lookAt(*pPlot, CAMERALOOKAT_NORMAL);
+			gEvents->DoFX(pPlot->GetPlotIndex());
 		}
 	}
 	break;

@@ -15,14 +15,16 @@
 #include "CvCityAI.h"
 #include "CvUnit.h"
 #include "CvArmyAI.h"
-#include "LinkedList.h"
+#include "Utils/LinkedList_GameCore.h"
 #include "CvPreGame.h"
 #include "CvAchievementUnlocker.h"
 #include "CvUnitCycler.h"
 #include "TContainer.h"
 #include "CvMinorCivAI.h"
 #include "CvSerialize.h"
+#include "VPSyncArchive.h"
 #include "Lua/!CvScriptingUID.h"
+#include "Interface/VPObjectImplementations.h"
 
 class CvPlayerPolicies;
 class CvEconomicAI;
@@ -58,8 +60,6 @@ class CvTradeAI;
 class CvLeagueAI;
 class CvPlayerCulture;
 struct SPath;
-
-typedef std::list<CvPopupInfo*> CvPopupQueue;
 
 typedef std::vector< std::pair<UnitCombatTypes, PromotionTypes> > UnitCombatPromotionArray;
 typedef std::vector< std::pair<UnitClassTypes, PromotionTypes> > UnitClassPromotionArray;
@@ -186,6 +186,8 @@ private:
 	virtual ~CvPlayer();
 
 public:
+	//! The object as the engine sees it.
+	IPlayer* getInterface() const { return &m_interface; }
 	static const char* getTypeName() { return "Player"; }
 	
 	typedef std::map<unsigned int, int> TurnData;
@@ -1807,7 +1809,6 @@ public:
 	bool IsAITeammateOfHuman() const;
 
 	PlayerColorTypes getPlayerColor() const;
-	const CvColorA& getPlayerTextColor() const;
 
 	int getSeaPlotYield(YieldTypes eIndex) const;
 	void changeSeaPlotYield(YieldTypes eIndex, int iChange);
@@ -2461,6 +2462,7 @@ public:
 	CvCity* nextCity(const CvCity* pCurrent, bool bRev=false);
 	int getNumCities() const;
 	CvCity* getCity(int iID) const;
+	CvCity* getCityByIndex(int iIndex) const;
 	CvCity* addCity();
 	void deleteCity(int iID);
 	CvCity* GetFirstCityWithBuildingClass(BuildingClassTypes eBuildingClass);
@@ -2477,6 +2479,7 @@ public:
 	CvUnit* nextUnit(const CvUnit* pCurrent, bool bRev);
 	const CvUnit* nextUnit(const CvUnit* pCurrent, bool bRev) const;
 	CvUnit* getUnit(int iID) const;
+	CvUnit* getUnitByIndex(int iIndex) const;
 	CvUnit* addUnit();
 	void deleteUnit(int iID);
 
@@ -2960,8 +2963,6 @@ public:
 	virtual void CityUncommitToBuildUnitForOperationSlot(OperationSlot thisSlot) = 0;
 	virtual void CityFinishedBuildingUnitForOperationSlot(OperationSlot thisSlot, CvUnit* pThisUnit) = 0;
 	virtual int GetNumUnitsNeededToBeBuilt() = 0;
-	const CvSyncArchive<CvPlayer>& getSyncArchive() const;
-	CvSyncArchive<CvPlayer>& getSyncArchive();
 	void disconnected();
 	void reconnected();
 	bool hasBusyUnitUpdatesRemaining() const;
@@ -2970,8 +2971,9 @@ public:
 
 	void checkInitialTurnAIProcessed();
 	void checkRunAutoMovesForEveryone();
-	std::string debugDump(const FAutoVariableBase&) const;
-	std::string stackTraceRemark(const FAutoVariableBase&) const;
+	VPSyncArchive& getSyncArchive() { return m_syncArchive; }
+	// Describes the object for the desync log, with details that may matter for that member (may be empty)
+	std::string debugDump(const std::string& varName) const;
 
 	CvPlayerAchievements& GetPlayerAchievements(){return m_kPlayerAchievements;}
 
@@ -3907,6 +3909,8 @@ protected:
 	int m_iMilitaryAirMight;
 	int m_iMilitaryLandMight;
 
+	mutable PlayerImplementation m_interface;
+
 	friend FDataStream& operator>>(FDataStream&, CvPlayer::ConqueredByBoolField&);
 	friend FDataStream& operator<<(FDataStream&, const CvPlayer::ConqueredByBoolField&);
 };
@@ -3923,12 +3927,6 @@ inline FDataStream& operator<<(FDataStream& stream, const CvPlayer::ConqueredByB
 }
 
 bool CancelActivePlayerEndTurn();
-
-namespace FSerialization
-{
-void SyncPlayer();
-void ClearPlayerDeltas();
-}
 
 SYNC_ARCHIVE_BEGIN(CvPlayer)
 SYNC_ARCHIVE_VAR(PlayerTypes, m_eID)

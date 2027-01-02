@@ -6,7 +6,6 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvMinorCivAI.h"
 #include "CvDiplomacyAI.h"
@@ -17,9 +16,6 @@
 #include "cvStopWatch.h"
 #include "CvSpanSerialization.h"
 #include "SqliteLoggerRegistrations.h"
-
-// must be included after all other headers
-#include "LintFree.h"
 
 // set this to 1 in debugger if needed
 int gDebugOutput = 0;
@@ -2107,24 +2103,9 @@ void CvMilitaryAI::UpdateMilitaryStrategies()
 				}
 
 				// Check Lua hook
-				ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-				if(pkScriptSystem && bStrategyShouldBeActive)
+				if (bStrategyShouldBeActive && !ScriptingEvents.MilitaryStrategyCanActivate.TestAll(iStrategiesLoop, m_pPlayer->GetID()))
 				{
-					CvLuaArgsHandle args;
-					args->Push(iStrategiesLoop);
-					args->Push(m_pPlayer->GetID());
-
-					// Attempt to execute the game events.
-					// Will return false if there are no registered listeners.
-					bool bResult = false;
-					if(LuaSupport::CallTestAll(pkScriptSystem, "MilitaryStrategyCanActivate", args.get(), bResult))
-					{
-						// Check the result.
-						if(!bResult)
-						{
-							bStrategyShouldBeActive = false;
-						}
-					}
+					bStrategyShouldBeActive = false;
 				}
 			}
 

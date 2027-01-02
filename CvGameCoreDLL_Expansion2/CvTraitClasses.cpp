@@ -6,15 +6,12 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
-#include "CvGameCoreDLLUtil.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvInfosSerializationHelper.h"
 #include "CvInternalGameCoreUtils.h"
 #include "CvDiplomacyAI.h"
 #include "CvGrandStrategyAI.h"
 
-#include "LintFree.h"
 #include "CvTraitClasses.h"
 
 //======================================================================================================
@@ -5540,7 +5537,7 @@ void CvPlayerTraits::Reset()
 	m_ppaaiUnimprovedFeatureYieldChange.clear();
 	m_ppaaiUnimprovedFeatureYieldChange.resize(GC.getNumFeatureInfos());
 
-	Firaxis::Array< int, NUM_YIELD_TYPES > yield;
+	Firaxis::Array< int, NUM_YIELD_TYPES > yield = Firaxis::Array< int, NUM_YIELD_TYPES >();
 	for(unsigned int j = 0; j < NUM_YIELD_TYPES; ++j)
 	{
 		yield[j] = 0;
@@ -6712,7 +6709,7 @@ void CvPlayerTraits::AddUniqueLuxuries(CvCity *pCity)
 
 			if (MOD_EVENTS_AREA_RESOURCES)
 			{
-				if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_AreaCanHaveAnyResource, m_pPlayer->GetID(), iArea) == GAMEEVENTRETURN_FALSE)
+				if (!ScriptingEvents.AreaCanHaveAnyResource.TestAll(m_pPlayer->GetID(), iArea))
 					return;
 			}
 		}
@@ -6743,7 +6740,7 @@ void CvPlayerTraits::AddUniqueLuxuries(CvCity *pCity)
 		{
 			if (MOD_EVENTS_AREA_RESOURCES)
 			{
-				GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlaceResource, m_pPlayer->GetID(), eResourceToGive, m_iUniqueLuxuryQuantity, pCity->getX(), pCity->getY());
+				ScriptingEvents.PlaceResource.Hook(m_pPlayer->GetID(), eResourceToGive, m_iUniqueLuxuryQuantity, pCity->getX(), pCity->getY());
 			}
 			else 
 			{
@@ -6986,7 +6983,7 @@ bool CvPlayerTraits::IsEndOfMayaLongCount()
 		// Since m_iBaktunPreviousTurn will be overwritten in a moment, this is the only place to properly send an event for end of Maya long count
 		if (MOD_EVENTS_GOLDEN_AGE && m_pPlayer != NULL)
 			// GameEvents.PlayerEndOfMayaLongCount.Add(function(iPlayer, iBaktun, iBaktunPreviousTurn) end)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerEndOfMayaLongCount, m_pPlayer->GetID(), m_iBaktun, m_iBaktunPreviousTurn);
+			ScriptingEvents.PlayerEndOfMayaLongCount.Hook(m_pPlayer->GetID(), m_iBaktun, m_iBaktunPreviousTurn);
 	}
 
 	m_iBaktunPreviousTurn = m_iBaktun;
@@ -7915,7 +7912,7 @@ bool CvPlayerTraits::ConvertBarbarianCamp(CvUnit* pByUnit, CvPlot* pPlot)
 		{
 			if (MOD_EVENTS_UNIT_CAPTURE)
 			{
-				GAMEEVENTINVOKE_HOOK(GAMEEVENT_UnitCaptured, m_pPlayer->GetID(), pByUnit->GetID(), m_pPlayer->GetID(), pGiftUnit->GetID(), false, 2);
+				ScriptingEvents.UnitCaptured.Hook(m_pPlayer->GetID(), pByUnit->GetID(), m_pPlayer->GetID(), pGiftUnit, false, 2);
 			}
 			pGiftUnit->finishMoves();
 		}
@@ -7929,7 +7926,7 @@ bool CvPlayerTraits::ConvertBarbarianCamp(CvUnit* pByUnit, CvPlot* pPlot)
 			else
 			{
 				if (MOD_EVENTS_UNIT_CAPTURE) {
-					GAMEEVENTINVOKE_HOOK(GAMEEVENT_UnitCaptured, m_pPlayer->GetID(), pByUnit->GetID(), m_pPlayer->GetID(), pGiftUnit->GetID(), false, 2);
+					ScriptingEvents.UnitCaptured.Hook(m_pPlayer->GetID(), pByUnit->GetID(), m_pPlayer->GetID(), pGiftUnit, false, 2);
 				}
 				pGiftUnit->finishMoves();
 			}
@@ -7981,7 +7978,7 @@ bool CvPlayerTraits::ConvertBarbarianNavalUnit(CvUnit* pByUnit, CvUnit* pUnit)
 		m_pPlayer->GetTreasury()->ChangeGold(iNumGold);
 
 		if (MOD_EVENTS_UNIT_CAPTURE) {
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_UnitCaptured, m_pPlayer->GetID(), pByUnit->GetID(), pUnit->getOwner(), pUnit->GetID(), false, 3);
+			ScriptingEvents.UnitCaptured.Hook(m_pPlayer->GetID(), pByUnit->GetID(), pUnit->getOwner(), pUnit, false, 3);
 		}
 
 		// Convert the barbarian into our unit

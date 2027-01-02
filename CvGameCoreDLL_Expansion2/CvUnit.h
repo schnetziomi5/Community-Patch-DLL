@@ -12,14 +12,14 @@
 #ifndef CIV5_UNIT_H
 #define CIV5_UNIT_H
 
-#include "CvEnumSerialization.h"
-#include "FStlContainerSerialization.h"
-#include "FAutoVariable.h"
 #include "CvInfos.h"
 #include "CvPromotionClasses.h"
 #include "CvAStarNode.h"
 #include "CvSerialize.h"
+#include "VPSyncArchive.h"
+#include "Utils/VPArrayList.h"
 #include "Lua/!CvScriptingUID.h"
+#include "Interface/VPObjectImplementations.h"
 
 #define DEFAULT_UNIT_MAP_LAYER 0
 #define TRADE_UNIT_MAP_LAYER 1
@@ -36,7 +36,7 @@ typedef std::vector<int> UnitIdContainer; //use a vector as most of the time thi
 typedef std::vector<std::pair<TerrainTypes, int>> TerrainTypeCounter;
 typedef std::vector<std::pair<FeatureTypes, int>> FeatureTypeCounter;
 typedef std::vector<std::pair<UnitClassTypes, int>> UnitClassCounter;
-typedef FFastSmallFixedList< MissionData, 12, true, c_eCiv5GameplayDLL > MissionQueue;
+typedef VPArrayList<MissionData> MissionQueue;
 
 struct CvUnitCaptureDefinition
 {
@@ -614,6 +614,8 @@ struct SUnitIDValueContainer
 	}
 };
 
+// Since C++11 std::swap moves the vector by itself, and its declaration is another one
+#ifndef VP_NEWER_STD_LIBRARY
 namespace std {
 	template<>
 	inline void swap(SUnitIDValueContainer& a, SUnitIDValueContainer& b)
@@ -621,6 +623,7 @@ namespace std {
 		a.swap(b);
 	}
 }
+#endif
 
 enum AreaEffectType
 {
@@ -653,6 +656,11 @@ public:
 	CvUnit();
 	~CvUnit();
 	static const char* getTypeName() { return "Unit"; }
+	//! The object as the engine sees it.
+	IUnit* getInterface() const { return &m_interface; }
+	//! For the calls to the engine: gEvents->...(*pUnit, ...)
+	operator IUnit&() const { return m_interface; }
+	operator UnitHandle() const { return m_interface.getHandle(); }
 
 	enum
 	{
@@ -2414,8 +2422,6 @@ public:
 
 	void SetPosition(CvPlot* pkPlot);
 
-	const CvSyncArchive<CvUnit>& getSyncArchive() const;
-	CvSyncArchive<CvUnit>& getSyncArchive();
 
 	// Mission routines
 	void PushMission(MissionTypes eMission, int iData1 = -1, int iData2 = -1, int iFlags = 0, bool bAppend = false, bool bManual = false, MissionAITypes eMissionAI = NO_MISSIONAI, CvPlot* pMissionAIPlot = NULL, CvUnit* pMissionAIUnit = NULL);
@@ -2516,8 +2522,9 @@ public:
 	static void dispatchingNetMessage(bool dispatching);
 	static bool dispatchingNetMessage();
 
-	std::string debugDump(const FAutoVariableBase&) const;
-	std::string stackTraceRemark(const FAutoVariableBase&) const;
+	VPSyncArchive& getSyncArchive() { return m_syncArchive; }
+	// Describes the object for the desync log, with details that may matter for that member (may be empty)
+	std::string debugDump(const std::string& varName) const;
 
 	const char* GetMissionInfo();
 	void DumpDangerInNeighborhood();
@@ -3040,27 +3047,22 @@ private:
 	AIHomelandMove m_eHomelandMove;
 	int m_iHomelandMoveSetTurn;
 
+	mutable UnitImplementation m_interface;
+
 	friend class CvLuaUnit;
 };
 
 FDataStream& operator<<(FDataStream&, const CvUnit&);
 FDataStream& operator>>(FDataStream&, CvUnit&);
 
-namespace FSerialization
-{
-void SyncUnits();
-void ClearUnitDeltas();
-}
-
 SYNC_ARCHIVE_BEGIN(CvUnit)
 SYNC_ARCHIVE_VAR(PlayerTypes, m_eOwner)
 SYNC_ARCHIVE_VAR(PlayerTypes, m_eOriginalOwner)
 SYNC_ARCHIVE_VAR(PlayerTypes, m_eGiftedByPlayer)
 SYNC_ARCHIVE_VAR(UnitTypes, m_eUnitType)
-// When the game applies a received unit sync check that changes the unit's coordinates, it moves the unit to
-// the new plot's unit list. It finds these two variables by these names: without them the unit keeps its old plot.
-SYNC_ARCHIVE_VAR_NAMED(int, m_iX, "CvUnit::m_iX")
-SYNC_ARCHIVE_VAR_NAMED(int, m_iY, "CvUnit::m_iY")
+// customApply (below) moves the unit to the new plot's unit list when these two change
+SYNC_ARCHIVE_VAR(int, m_iX)
+SYNC_ARCHIVE_VAR(int, m_iY)
 SYNC_ARCHIVE_VAR(int, m_iID)
 SYNC_ARCHIVE_VAR(int, m_iDamage)
 SYNC_ARCHIVE_VAR(int, m_iMoves)
@@ -3416,5 +3418,8 @@ SYNC_ARCHIVE_VAR(int, m_iTacticalMoveSetTurn)
 SYNC_ARCHIVE_VAR(AIHomelandMove, m_eHomelandMove)
 SYNC_ARCHIVE_VAR(int, m_iHomelandMoveSetTurn)
 SYNC_ARCHIVE_END()
+
+template<>
+void customApply<CvUnit>(CvUnit& kUnit, VPSyncArchive& archive, const ConstArray<uint8>& data);
 
 #endif

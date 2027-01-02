@@ -8,7 +8,7 @@
 #ifndef _CvPreGame_H
 #define _CvPreGame_H
 
-class FIGameIniParser;
+struct IIniReader;
 
 // There would never conceivably be more than one set of
 // pre-game data active at once.
@@ -88,7 +88,6 @@ bool									     GetGameOption(GameOptionTypes eOption, int& iValue);
 const std::vector<CustomOption>&			 GetGameOptions();
 bool										 GetMapOption(const char* szOptionName, int& iValue);
 const std::vector<CustomOption>&			 GetMapOptions();
-bool										 GetPersistSettings();
 const std::vector<SlotStatus>&			 GetSlotStatus();
 uint										 getDLCAllowedCount();
 const PackageIDList&						 getDLCAllowed();
@@ -130,7 +129,7 @@ bool										 leaderKeyAvailable(PlayerTypes p);
 const GUID& 								 leaderKeyPackageID(PlayerTypes p);
 const CvString&                            loadFileName();                      // setupdata
 StorageLocation                            loadFileStorage();                   // setupdata
-void                                       loadFromIni(FIGameIniParser& iniParser);
+void                                       loadFromIni(IIniReader& kIni);
 bool                                       mapNoPlayers();
 unsigned int                               mapRandomSeed();
 bool                                       loadWBScenario();
@@ -139,7 +138,6 @@ const CvString&                            mapScriptName();
 int                                        maxCityElimination();
 int                                        maxTurns();
 MinorCivTypes                              minorCivType(PlayerTypes p);
-bool                                       multiplayerAIEnabled();
 bool                                       multiplayerOptionEnabled(MultiplayerOptionTypes o);
 const std::vector<bool>&                   multiplayerOptions();
 int                                        netID(PlayerTypes p);
@@ -236,13 +234,11 @@ void                                       setMaxCityElimination(int m);
 void                                       setMaxTurns(int maxTurns);
 void                                       setMinorCivType(PlayerTypes p, MinorCivTypes m);
 void                                       setMinorCiv(PlayerTypes p, bool isMinor);
-void                                       setMultiplayerAIEnabled(bool isEnabled);
 void                                       setMultiplayerOption(MultiplayerOptionTypes o, bool enabled);
 void                                       setMultiplayerOptions(const std::vector<bool>& o);
 void                                       setNetID(PlayerTypes p, int id);
 void                                       setNickname(PlayerTypes p, const CvString& n);                        // setupdata
 void                                       setNumMinorCivs(int n);
-void										 setPersistSettings(bool bPersist);
 void                                       setPitBossTurnTime(int t);
 void                                       setPlayable(PlayerTypes p, bool playable);
 void                                       setPlayerColor(PlayerTypes p, PlayerColorTypes c);

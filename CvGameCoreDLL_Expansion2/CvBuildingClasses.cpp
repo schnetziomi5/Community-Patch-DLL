@@ -6,23 +6,14 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvInternalGameCoreUtils.h"
-#include "FStlContainerSerialization.h"
-#include "CvEnumSerialization.h"
-#include "CvDLLUtilDefines.h"
-#include "CvDllCity.h"
-#include "CvDllPlot.h"
 #include "CvInfosSerializationHelper.h"
 
 #include "CvTypes.h"
 #include "CvSpanSerialization.h"
 
 #include <algorithm>
-
-// include after all other headers
-#include "LintFree.h"
 
 /// Constructor
 CvBuildingEntry::CvBuildingEntry(void):
@@ -5704,24 +5695,9 @@ bool CvCityBuildings::IsBuildingSellable(const CvBuildingEntry& kBuilding) const
 		return false;
 	}
 
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
+	if (!ScriptingEvents.CityBuildingsIsBuildingSellable.TestAll(m_pCity->getOwner(), kBuilding.GetID()))
 	{
-		CvLuaArgsHandle args;
-		args->Push(m_pCity->getOwner());
-		args->Push(kBuilding.GetID());
-
-		// Attempt to execute the game events.
-		// Will return false if there are no registered listeners.
-		bool bResult = false;
-		if(LuaSupport::CallTestAll(pkScriptSystem, "CityBuildingsIsBuildingSellable", args.get(), bResult))
-		{
-			// Check the result.
-			if(!bResult)
-			{
-				return false;
-			}
-		}
+		return false;
 	}
 
 	return true;
@@ -5852,9 +5828,8 @@ void CvCityBuildings::SetBuildingProductionTimes100(BuildingTypes eIndex, int iN
 			GC.GetEngineUserInterface()->setDirty(CityScreen_DIRTY_BIT, true);
 		}
 
-		CvInterfacePtr<ICvCity1> pCity = GC.WrapCityPointer(m_pCity);
 
-		GC.GetEngineUserInterface()->SetSpecificCityInfoDirty(pCity.get(), CITY_UPDATE_TYPE_BANNER);
+		gUI->setSpecificCityInfoDirty(*m_pCity, CITY_UPDATE_TYPE_BANNER);
 	}
 }
 
@@ -6046,7 +6021,6 @@ void CvCityBuildings::SetNumRealBuildingTimed(BuildingTypes eIndex, int iNewValu
 
 	if(buildingEntry->GetPreferredDisplayPosition() > 0)
 	{
-		CvInterfacePtr<ICvCity1> pDllCity(new CvDllCity(m_pCity));
 
 		if(iNewValue > 0)
 		{
@@ -6055,21 +6029,21 @@ void CvCityBuildings::SetNumRealBuildingTimed(BuildingTypes eIndex, int iNewValu
 			{
 				if(GetBuildingProduction(eIndex))
 				{
-					GC.GetEngineUserInterface()->AddDeferredWonderCommand(WONDER_EDITED, pDllCity.get(), eIndex, 1);
+					gUI->addDeferredWonderCommand(WONDER_EDITED, *m_pCity, eIndex, 1);
 				}
 				else
 				{
-					GC.GetEngineUserInterface()->AddDeferredWonderCommand(WONDER_CREATED, pDllCity.get(), eIndex, 1);
+					gUI->addDeferredWonderCommand(WONDER_CREATED, *m_pCity, eIndex, 1);
 				}
 			}
 			else
 			{
-				GC.GetEngineUserInterface()->AddDeferredWonderCommand(WONDER_CREATED, pDllCity.get(), eIndex, 1);
+				gUI->addDeferredWonderCommand(WONDER_CREATED, *m_pCity, eIndex, 1);
 			}
 		}
 		else
 		{
-			GC.GetEngineUserInterface()->AddDeferredWonderCommand(WONDER_REMOVED, pDllCity.get(), eIndex, 0);
+			gUI->addDeferredWonderCommand(WONDER_REMOVED, *m_pCity, eIndex, 0);
 		}
 	}
 
@@ -6103,8 +6077,7 @@ void CvCityBuildings::SetNumRealBuildingTimed(BuildingTypes eIndex, int iNewValu
 
 	if(buildingEntry->IsCityWall())
 	{
-		CvInterfacePtr<ICvPlot1> pDllPlot(new CvDllPlot(m_pCity->plot()));
-		gDLL->GameplayWallCreated(pDllPlot.get());
+		gEvents->WallCreated(*m_pCity->plot());
 	}
 
 	// Update the amount of a Resource used up by this Building
@@ -6172,7 +6145,7 @@ void CvCityBuildings::SetNumRealBuildingTimed(BuildingTypes eIndex, int iNewValu
 							{
 								// If the builder is met, and the city is revealed
 								// Special case for DLC_06 Scenario: Always show the more informative notification
-								if((m_pCity->plot()->isRevealed(thisPlayer.getTeam()) && GET_TEAM(thisPlayer.getTeam()).isHasMet(m_pCity->getTeam())) || gDLL->IsModActivated(CIV5_DLC_06_SCENARIO_MODID) || thisPlayer.isObserver())
+								if((m_pCity->plot()->isRevealed(thisPlayer.getTeam()) && GET_TEAM(thisPlayer.getTeam()).isHasMet(m_pCity->getTeam())) || gEngine->isScenarioActive(FiraxisScenario::DLC_06) || thisPlayer.isObserver())
 								{
 									CvNotifications* pNotifications = thisPlayer.GetNotifications();
 									if(pNotifications)
@@ -6211,8 +6184,7 @@ void CvCityBuildings::SetNumRealBuildingTimed(BuildingTypes eIndex, int iNewValu
 	m_pCity->updateStrengthValue();
 
 	// Building might affect City Banner stats
-	CvInterfacePtr<ICvCity1> pCity = GC.WrapCityPointer(m_pCity);
-	GC.GetEngineUserInterface()->SetSpecificCityInfoDirty(pCity.get(), CITY_UPDATE_TYPE_BANNER);
+	gUI->setSpecificCityInfoDirty(*m_pCity, CITY_UPDATE_TYPE_BANNER);
 
 	//Test for any achievements being unlocked.
 	if (MOD_ENABLE_ACHIEVEMENTS)
@@ -6263,15 +6235,13 @@ void CvCityBuildings::SetNumFreeBuilding(BuildingTypes eIndex, int iNewValue)
 		CvBuildingEntry* buildingEntry = GC.getBuildingInfo(eIndex);
 		if (buildingEntry && buildingEntry->IsCityWall())
 		{
-			CvInterfacePtr<ICvPlot1> pDllPlot(new CvDllPlot(m_pCity->plot()));
-			gDLL->GameplayWallCreated(pDllPlot.get());
+			gEvents->WallCreated(*m_pCity->plot());
 		}
 
 		m_pCity->updateStrengthValue();
 
 		// Building might affect City Banner stats
-		CvInterfacePtr<ICvCity1> pCity = GC.WrapCityPointer(m_pCity);
-		GC.GetEngineUserInterface()->SetSpecificCityInfoDirty(pCity.get(), CITY_UPDATE_TYPE_BANNER);
+		gUI->setSpecificCityInfoDirty(*m_pCity, CITY_UPDATE_TYPE_BANNER);
 	}
 }
 int CvCityBuildings::IsFirstTimeBuilding(BuildingTypes eBuilding)
@@ -7177,10 +7147,7 @@ bool CvCityBuildings::CheckForAllWondersBuilt()
 
 bool CvCityBuildings::CheckForSevenAncientWondersBuilt()
 {
-	GUID guid;
-	ExtractGUID(CIV5_DLC_06_PACKAGEID, guid);
-
-	if(gDLL->IsDLCValid(guid))
+	if(gEngine->isDLCValid(FiraxisPackage::DLC_06))
 	{
 		ESteamStat arrWonderStats[7] =
 		{

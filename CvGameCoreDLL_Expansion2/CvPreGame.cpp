@@ -8,16 +8,10 @@
 #include "CvGameCoreDLLPCH.h"
 #include "CvGameCoreUtils.h"
 #include "CvPreGame.h"
-#include "FStlContainerSerialization.h"
-#include "FFileStream.h"
-#include "ICvDLLDatabaseUtility.h"
 #include "CvInfosSerializationHelper.h"
-#include "FIGameIniParser.h"
+#include "VPEngineFiles.h"
 
 #include <unordered_map>
-
-// Include this after all other headers.
-#include "LintFree.h"
 
 //////////////////////////////////////////////////////////////////////////
 //
@@ -271,7 +265,6 @@ typedef std::map<uint, uint> HashToOptionMap;
 HashToOptionMap s_GameOptionsHash;
 HashToOptionMap s_MapOptionsHash;
 
-bool s_multiplayerAIEnabled = true; // default for RTM, change to true on street patch
 
 
 std::map<PlayerTypes, CvString> s_displayNicknames; // JAR - workaround duplicate IDs vs display names
@@ -1177,17 +1170,6 @@ bool isPitBoss()
 	return false;
 }
 
-bool g_bPersistSettings = false;
-bool GetPersistSettings()
-{
-	return g_bPersistSettings;
-}
-
-void setPersistSettings(bool bPersist)
-{
-	g_bPersistSettings = bPersist;
-}
-
 bool isPlayable(PlayerTypes p)
 {
 	if(p >= 0 && p < MAX_PLAYERS)
@@ -1353,15 +1335,15 @@ StorageLocation loadFileStorage()
 	return s_loadFileStorage;
 }
 
-void loadFromIni(FIGameIniParser& iniParser)
+void loadFromIni(IIniReader& kIni)
 {
 	if (gameStarted())
 		return;
-	FString szHolder;
+	CvString szHolder;
 	CvString tempString;
 
 	int iHolder = 0;
-	iniParser.GetKeyValue("GAME", "QuickCombat", &iHolder, "Force quick combat animations", 0);
+	iHolder = kIni.getInt("GAME", "QuickCombat", "Force quick combat animations", 0);
 	setQuickCombatDefault(iHolder != 0);
 	setQuickCombat(quickCombatDefault());
 
@@ -1376,27 +1358,27 @@ void loadFromIni(FIGameIniParser& iniParser)
 		Localization::String strGameName = Localization::Lookup("TXT_KEY_USER_GAMENAME");
 		szGameDefault += strGameName.toUTF8();
 	}
-	iniParser.GetKeyValue("GAME", "GameName", &szHolder, "Game Name", szGameDefault);
+	szHolder = kIni.getString("GAME", "GameName", "Game Name", szGameDefault.c_str());
 	tempString = szHolder;
 	setGameName(tempString);
 	// World Size
-	iniParser.GetKeyValue("GAME", "WorldSize", &szHolder, "Worldsize options are WORLDSIZE_DUEL/WORLDSIZE_TINY/WORLDSIZE_SMALL/WORLDSIZE_STANDARD/WORLDSIZE_LARGE/WORLDSIZE_HUGE", "WORLDSIZE_SMALL");
+	szHolder = kIni.getString("GAME", "WorldSize", "Worldsize options are WORLDSIZE_DUEL/WORLDSIZE_TINY/WORLDSIZE_SMALL/WORLDSIZE_STANDARD/WORLDSIZE_LARGE/WORLDSIZE_HUGE", "WORLDSIZE_SMALL");
 	tempString = szHolder;
 	setWorldSize(tempString);
 	// Climate
-	iniParser.GetKeyValue("GAME", "Climate", &szHolder, "Climate options are CLIMATE_ARID/CLIMATE_TEMPERATE/CLIMATE_TROPICAL", "CLIMATE_TEMPERATE");
+	szHolder = kIni.getString("GAME", "Climate", "Climate options are CLIMATE_ARID/CLIMATE_TEMPERATE/CLIMATE_TROPICAL", "CLIMATE_TEMPERATE");
 	tempString = szHolder;
 	setClimate(tempString);
 	// Sea Level
-	iniParser.GetKeyValue("GAME", "SeaLevel", &szHolder, "Sealevel options are SEALEVEL_LOW/SEALEVEL_MEDIUM/SEALEVEL_HIGH", "SEALEVEL_MEDIUM");
+	szHolder = kIni.getString("GAME", "SeaLevel", "Sealevel options are SEALEVEL_LOW/SEALEVEL_MEDIUM/SEALEVEL_HIGH", "SEALEVEL_MEDIUM");
 	tempString = szHolder;
 	setSeaLevel(tempString);
 	// Era
-	iniParser.GetKeyValue("GAME", "Era", &szHolder, "Era options are ERA_ANCIENT/ERA_CLASSICAL/ERA_MEDIEVAL/ERA_RENAISSANCE/ERA_INDUSTRIAL/ERA_MODERN", "ERA_ANCIENT");
+	szHolder = kIni.getString("GAME", "Era", "Era options are ERA_ANCIENT/ERA_CLASSICAL/ERA_MEDIEVAL/ERA_RENAISSANCE/ERA_INDUSTRIAL/ERA_MODERN", "ERA_ANCIENT");
 	tempString = szHolder;
 	setEra(tempString);
 	// Game speed
-	iniParser.GetKeyValue("GAME", "GameSpeed", &szHolder, "GameSpeed options are GAMESPEED_QUICK/GAMESPEED_STANDARD/GAMESPEED_EPIC/GAMESPEED_MARATHON", "GAMESPEED_STANDARD");
+	szHolder = kIni.getString("GAME", "GameSpeed", "GameSpeed options are GAMESPEED_QUICK/GAMESPEED_STANDARD/GAMESPEED_EPIC/GAMESPEED_MARATHON", "GAMESPEED_STANDARD");
 	tempString = szHolder;
 	setGameSpeed(tempString);
 	// Quick Handicap
@@ -1405,10 +1387,10 @@ void loadFromIni(FIGameIniParser& iniParser)
 	bool* pbBools = NULL;
 
 	// Victory Conditions
-	iniParser.GetKeyValue("GAME", "VictoryConditions", &szHolder, "Victory Conditions", "11111111");
+	szHolder = kIni.getString("GAME", "VictoryConditions", "Victory Conditions", "11111111");
 	if (szHolder != "EMPTY")
 	{
-		StringToBools(szHolder, &iNumBools, &pbBools);
+		StringToBools(szHolder.c_str(), &iNumBools, &pbBools);
 		iNumBools = std::min(iNumBools, s_numVictoryInfos);
 		std::vector<bool> tempVBool;
 		int i = 0;
@@ -1423,10 +1405,10 @@ void loadFromIni(FIGameIniParser& iniParser)
 	// Game Options
 	//if (!CIV.GetModName())
 	{
-		iniParser.GetKeyValue("GAME", "GameOptions", &szHolder, "Game Options", "EMPTY");
+		szHolder = kIni.getString("GAME", "GameOptions", "Game Options", "EMPTY");
 		if (szHolder != "EMPTY")
 		{
-			StringToBools(szHolder, &iNumBools, &pbBools);
+			StringToBools(szHolder.c_str(), &iNumBools, &pbBools);
 			iNumBools = std::min(iNumBools, static_cast<int>(NUM_GAMEOPTION_TYPES));
 			int i = 0;
 			for (i = 0; i < iNumBools; i++)
@@ -1438,11 +1420,11 @@ void loadFromIni(FIGameIniParser& iniParser)
 	}
 
 	// Max Turns
-	iniParser.GetKeyValue("GAME", "MaxTurns", &iHolder, "Max number of turns (0 for no turn limit)", 0);
+	iHolder = kIni.getInt("GAME", "MaxTurns", "Max number of turns (0 for no turn limit)", 0);
 	setMaxTurns(iHolder);
 
-	iniParser.GetKeyValue("GAME", "EnableMultiplayerAI", &iHolder, "Allow AI in multiplayer games", 1);
-	setMultiplayerAIEnabled(iHolder != 0);
+	iHolder = kIni.getInt("GAME", "EnableMultiplayerAI", "Allow AI in multiplayer games", 1);
+	gSettings.multiplayerAIEnabled = iHolder != 0;
 
 	// Pitboss SMTP info
 	//iniParser.SetGroupKey("CONFIG");
@@ -1463,21 +1445,21 @@ void loadFromIni(FIGameIniParser& iniParser)
 	setSyncRandomSeed(1);
 	setMapRandomSeed(1);
 #else
-	iniParser.GetKeyValue("CONFIG", "SyncRandSeed", &iHolder, "Random seed for game sync, or '0' for default", 0);
+	iHolder = kIni.getInt("CONFIG", "SyncRandSeed", "Random seed for game sync, or '0' for default", 0);
 	setSyncRandomSeed((iHolder != 0) ? iHolder : timeGetTime());
 	// Map Rand
-	iniParser.GetKeyValue("CONFIG", "MapRandSeed", &iHolder, "Random seed for map generation, or '0' for default", 0);
+	iHolder = kIni.getInt("CONFIG", "MapRandSeed", "Random seed for map generation, or '0' for default", 0);
 	setMapRandomSeed((iHolder != 0) ? iHolder : timeGetTime());
 #endif
 
 	//	Game Type
-	iniParser.GetKeyValue("GAME", "GameType", &szHolder, "GameType options are singlePlayer/spLoad", "singlePlayer");
+	szHolder = kIni.getString("GAME", "GameType", "GameType options are singlePlayer/spLoad", "singlePlayer");
 	tempString = szHolder;
 	setGameType(tempString);
 
 	// Map Script
-	iniParser.GetKeyValue("GAME", "Map", &szHolder, "Map Script file name", "Assets/Maps/Continents.lua");
-	szHolder.StandardizePath(false, false);
+	szHolder = kIni.getString("GAME", "Map", "Map Script file name", "Assets/Maps/Continents.lua");
+	std::replace(szHolder.begin(), szHolder.end(), '/', '\\'); // Windows path delimiters
 	tempString = szHolder;
 	setMapScriptName(tempString);
 }
@@ -1592,10 +1574,6 @@ MinorCivTypes minorCivType(PlayerTypes p)
 	return NO_MINORCIV;
 }
 
-bool multiplayerAIEnabled()
-{
-	return s_multiplayerAIEnabled;
-}
 bool multiplayerOptionEnabled(MultiplayerOptionTypes o)
 {
 	if(o < NUM_MPOPTION_TYPES)
@@ -3163,11 +3141,6 @@ void setMinorCiv(PlayerTypes p, bool isMinor)
 		s_minorNationCivs[p] = isMinor;
 }
 
-void setMultiplayerAIEnabled(bool enabled)
-{
-	s_multiplayerAIEnabled = enabled;
-}
-
 void setMultiplayerOption(MultiplayerOptionTypes o, bool enabled)
 {
 	if(o >= 0 && o < NUM_MPOPTION_TYPES)
@@ -3888,7 +3861,7 @@ bool canReadyLocalPlayer()
 	// Also check to see if they have the requested map script
 	if (mapScriptName().GetLength() > 0)
 	{
-		if (!FFILESYSTEM.Exist(mapScriptName()))
+		if (!gEngineSafe->fileExists(mapScriptName().c_str()))
 			return false;
 	}
 	return true;

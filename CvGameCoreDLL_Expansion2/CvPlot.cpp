@@ -12,7 +12,6 @@
 #include "CvUnit.h"
 #include "CvGlobals.h"
 #include "CvArea.h"
-#include "ICvDLLUserInterface.h"
 #include "CvMap.h"
 #include "CvPlayerAI.h"
 #include "CvTeam.h"
@@ -22,62 +21,18 @@
 #include "CvImprovementClasses.h"
 #include "CvAStar.h"
 #include "CvEconomicAI.h"
-#include "CvEnumSerialization.h"
 #include "CvNotifications.h"
 #include "CvMinorCivAI.h"
 #include "CvUnitCombat.h"
-#include "CvDLLUtilDefines.h"
 #include "CvInfosSerializationHelper.h"
 #include "CvBarbarians.h"
 #include "CvDiplomacyAI.h"
-#include "CvDllPlot.h"
-#include "CvDllUnit.h"
 #include "CvUnitMovement.h"
 #include "CvTargeting.h"
+#include "VPSyncTable.h"
 #include "CvTypes.h"
-#include "Exe/CvExe.h"
-// Include this after all other headers.
-#include "LintFree.h"
 
 // Public Functions...
-
-//	--------------------------------------------------------------------------------
-namespace FSerialization
-{
-void SyncPlots()
-{
-	if(GC.getGame().isNetworkMultiPlayer())
-	{
-		PlayerTypes authoritativePlayer = GC.getGame().getActivePlayer();
-		CvMap& map = GC.getMap();
-		for(int i = 0; i < map.numPlots(); ++i)
-		{
-			CvPlot* plot = map.plotByIndexUnchecked(i);
-			CvSyncArchive<CvPlot>& archive = plot->getSyncArchive();
-			archive.collectDeltas();
-			if(archive.hasDeltas())
-			{
-				FMemoryStream memoryStream;
-				std::vector<std::pair<std::string, std::string> > callStacks;
-				archive.saveDelta(memoryStream, callStacks);
-				gDLL->sendPlotSyncCheck(authoritativePlayer, plot->getX(), plot->getY(), memoryStream, callStacks);
-			}
-		}
-	}
-}
-
-// clears ALL deltas for ALL plots
-void ClearPlotDeltas()
-{
-	CvMap& map = GC.getMap();
-	for (int i = 0; i < map.numPlots(); ++i)
-	{
-		CvPlot* plot = map.plotByIndexUnchecked(i);
-		FAutoArchive& archive = plot->getSyncArchive();
-		archive.clearDelta();
-	}
-}
-}
 
 //////////////////////////////////////////////////////////////////////////
 // CvArchaeologyData serialization
@@ -112,16 +67,15 @@ FDataStream& operator<<(FDataStream& saveTo, const CvArchaeologyData& readFrom)
 //////////////////////////////////////////////////////////////////////////
 CvPlot::CvPlot()
 	: m_szScriptData(NULL)
-	, m_syncArchive()
 {
-	// Null check required: CvPlot can be constructed during DLL static initialization
-	// (e.g. CvSupportPosition::dummyPlot via gSupportPosStorage) before the game
-	// object exists. getGamePointer() is NULL until CvGlobals::init() runs.
+	m_interface.attach(this);
+	m_syncArchive.attach(this, getSyncTable(*this));
+
+	// CvPlot can be constructed during DLL static initialization (e.g. CvSupportPosition::dummyPlot via
+	// gSupportPosStorage), before the game object exists: getGamePointer() is NULL until CvGlobals::init() runs.
 	CvGame* pGame = GC.getGamePointer();
 	if (pGame && pGame->isNetworkMultiPlayer())
-	{
-		m_syncArchive.initSyncVars(*FNEW(CvSyncArchive<CvPlot>::SyncVars(*this), c_eCiv5GameplayDLL, 0));
-	}
+		m_syncArchive.startFromCurrentValues();
 }
 
 
@@ -297,7 +251,7 @@ void CvPlot::setupGraphical()
 //	--------------------------------------------------------------------------------
 void CvPlot::erase(bool bEraseUnits)
 {
-	FFastSmallFixedList<IDInfo, 25, true, c_eCiv5GameplayDLL > oldUnits;
+	VPArrayList<IDInfo> oldUnits;
 	IDInfo* pUnitNode = NULL;
 	CvCity* pCity = NULL;
 	CvUnit* pLoopUnit = NULL;
@@ -549,13 +503,11 @@ void CvPlot::updateVisibility()
 				if (eInvisibleType != NO_INVISIBLE)
 				{
 					// This unit has visibility rules, send a message that it needs to update itself.
-					CvInterfacePtr<ICvUnit1> pDllUnit(new CvDllUnit(pLoopUnit));
-					gDLL->GameplayUnitVisibility(pDllUnit.get(), (pLoopUnit->getTeam() == eActiveTeam)?true:isInvisibleVisible(eActiveTeam, eInvisibleType), true, 0.01f);
+					gEvents->UnitVisibility(*pLoopUnit, (pLoopUnit->getTeam() == eActiveTeam)?true:isInvisibleVisible(eActiveTeam, eInvisibleType), true, 0.01f);
 				}
 				if (pLoopUnit->IsHiddenByNearbyUnit(this))
 				{
-					CvInterfacePtr<ICvUnit1> pDllUnit(new CvDllUnit(pLoopUnit));
-					gDLL->GameplayUnitVisibility(pDllUnit.get(), (pLoopUnit->getTeam() == eActiveTeam) ? true : isInvisibleVisibleUnit(eActiveTeam), true, 0.01f);
+					gEvents->UnitVisibility(*pLoopUnit, (pLoopUnit->getTeam() == eActiveTeam) ? true : isInvisibleVisibleUnit(eActiveTeam), true, 0.01f);
 				}
 			}
 		}
@@ -575,14 +527,12 @@ void CvPlot::updateVisibility()
 					if (eInvisibleType != NO_INVISIBLE)
 					{
 						// This unit has visibility rules, send a message that it needs to update itself.
-						CvInterfacePtr<ICvUnit1> pDllUnit(new CvDllUnit(pLoopUnit));
-						gDLL->GameplayUnitVisibility(pDllUnit.get(), (pLoopUnit->getTeam() == eActiveTeam)?true:isInvisibleVisible(eActiveTeam, eInvisibleType), true, 0.01f);
+						gEvents->UnitVisibility(*pLoopUnit, (pLoopUnit->getTeam() == eActiveTeam)?true:isInvisibleVisible(eActiveTeam, eInvisibleType), true, 0.01f);
 					}
 					if (pLoopUnit->IsHiddenByNearbyUnit(this))
 					{
 						// This unit has visibility rules, send a message that it needs to update itself.
-						CvInterfacePtr<ICvUnit1> pDllUnit(new CvDllUnit(pLoopUnit));
-						gDLL->GameplayUnitVisibility(pDllUnit.get(), (pLoopUnit->getTeam() == eActiveTeam) ? true : isInvisibleVisibleUnit(eActiveTeam), true, 0.01f);
+						gEvents->UnitVisibility(*pLoopUnit, (pLoopUnit->getTeam() == eActiveTeam) ? true : isInvisibleVisibleUnit(eActiveTeam), true, 0.01f);
 					}
 				}
 			}
@@ -593,8 +543,7 @@ void CvPlot::updateVisibility()
 //	--------------------------------------------------------------------------------
 void CvPlot::updateSymbols()
 {
-	CvInterfacePtr<ICvPlot1> pDllPlot(new CvDllPlot(this));
-	gDLL->GameplayYieldMightHaveChanged(pDllPlot.get());
+	gEvents->YieldMightHaveChanged(*this);
 }
 
 
@@ -647,15 +596,14 @@ void CvPlot::updateCenterUnit()
 
 		if(pLoopUnit)
 		{
-			CvInterfacePtr<ICvUnit1> pDllUnit(new CvDllUnit(pLoopUnit));
 
 			if(pCenterUnit == pLoopUnit)
 			{
-				gDLL->GameplayUnitVisibility(pDllUnit.get(), true, false, 0.01f);
+				gEvents->UnitVisibility(*pLoopUnit, true, false, 0.01f);
 			}
 			else
 			{
-				gDLL->GameplayUnitVisibility(pDllUnit.get(), false, false, 0.01f);
+				gEvents->UnitVisibility(*pLoopUnit, false, false, 0.01f);
 			}
 		}
 	}
@@ -2910,7 +2858,7 @@ bool CvPlot::canHaveImprovement(ImprovementTypes eImprovement, PlayerTypes ePlay
 
 	if (MOD_EVENTS_PLOT)
 	{
-		if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_PlotCanImprove, getX(), getY(), eImprovement) == GAMEEVENTRETURN_FALSE)
+		if (!ScriptingEvents.PlotCanImprove.TestAll(getX(), getY(), eImprovement))
 			return false;
 	}
 
@@ -5741,10 +5689,7 @@ CvArea* CvPlot::area() const
 const std::vector<int>& CvPlot::getAllAdjacentAreas() const
 {
 	static std::vector<int> result;
-	// Added a check to make sure we deal with locks properly
-	bool bHadLock = gDLL->HasGameCoreLock();
-	if (!bHadLock)
-		gDLL->GetGameCoreLock();
+	Threading::ExclusiveReadScope kLock;
 	result.clear();
 
 	CvPlot** aNeighbors = GC.getMap().getNeighborsUnchecked(this);
@@ -5757,8 +5702,6 @@ const std::vector<int>& CvPlot::getAllAdjacentAreas() const
 				result.push_back(pAdjacentPlot->getArea());
 	}
 
-	if (!bHadLock)
-		gDLL->ReleaseGameCoreLock();
 	return result;
 }
 
@@ -5813,7 +5756,7 @@ void CvPlot::setArea(int iNewValue)
 
 		if (MOD_EVENTS_TERRAFORMING)
 		{
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingPlot, TERRAFORMINGEVENT_AREA, m_iX, m_iY, 0, iNewValue, m_iArea, -1, -1);
+			ScriptingEvents.TerraformingPlot.Hook(TERRAFORMINGEVENT_AREA, m_iX, m_iY, 0, iNewValue, m_iArea, -1, -1);
 		}
 
 		m_iArea = iNewValue;
@@ -5841,7 +5784,7 @@ void CvPlot::setLandmass(int iNewValue)
 		}
 
 		if (MOD_EVENTS_TERRAFORMING)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingPlot, TERRAFORMINGEVENT_LANDMASS, m_iX, m_iY, 0, iNewValue, m_iLandmass, -1, -1);
+			ScriptingEvents.TerraformingPlot.Hook(TERRAFORMINGEVENT_LANDMASS, m_iX, m_iY, 0, iNewValue, m_iLandmass, -1, -1);
 
 		m_iLandmass = iNewValue;
 
@@ -6371,7 +6314,7 @@ void CvPlot::setNEOfRiver(bool bNewValue, FlowDirectionTypes eRiverDir)
 		if (MOD_EVENTS_TERRAFORMING)
 		{
 			// Not sure if this works. The parameters for TERRAFORMINGEVENT_RIVER seem to be different from other terraform types.
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingPlot, TERRAFORMINGEVENT_RIVER, m_iX, m_iY, DIRECTION_NORTHEAST, bNewValue, isNEOfRiver(), eRiverDir, getRiverSWFlowDirection());
+			ScriptingEvents.TerraformingPlot.Hook(TERRAFORMINGEVENT_RIVER, m_iX, m_iY, DIRECTION_NORTHEAST, bNewValue, isNEOfRiver(), eRiverDir, getRiverSWFlowDirection());
 		}
 
 		m_bNEOfRiver = bNewValue;
@@ -6419,7 +6362,7 @@ void CvPlot::setWOfRiver(bool bNewValue, FlowDirectionTypes eRiverDir)
 		if (MOD_EVENTS_TERRAFORMING)
 		{
 			// Not sure if this works. The parameters for TERRAFORMINGEVENT_RIVER seem to be different from other terraform types.
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingPlot, TERRAFORMINGEVENT_RIVER, m_iX, m_iY, DIRECTION_WEST, bNewValue, isWOfRiver(), eRiverDir, getRiverEFlowDirection());
+			ScriptingEvents.TerraformingPlot.Hook(TERRAFORMINGEVENT_RIVER, m_iX, m_iY, DIRECTION_WEST, bNewValue, isWOfRiver(), eRiverDir, getRiverEFlowDirection());
 		}
 
 		m_bWOfRiver = bNewValue;
@@ -6467,7 +6410,7 @@ void CvPlot::setNWOfRiver(bool bNewValue, FlowDirectionTypes eRiverDir)
 		if (MOD_EVENTS_TERRAFORMING)
 		{
 			// Not sure if this works. The parameters for TERRAFORMINGEVENT_RIVER seem to be different from other terraform types.
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingPlot, TERRAFORMINGEVENT_RIVER, m_iX, m_iY, DIRECTION_NORTHWEST, bNewValue, isNWOfRiver(), eRiverDir, getRiverSEFlowDirection());
+			ScriptingEvents.TerraformingPlot.Hook(TERRAFORMINGEVENT_RIVER, m_iX, m_iY, DIRECTION_NORTHWEST, bNewValue, isNWOfRiver(), eRiverDir, getRiverSEFlowDirection());
 		}
 
 		m_bNWOfRiver = bNewValue;
@@ -6928,7 +6871,7 @@ void CvPlot::setOwner(PlayerTypes eNewValue, int iAcquiringCityID, bool bCheckUn
 		m_eOwner = eNewValue;
 
 		if (MOD_EVENTS_TILE_IMPROVEMENTS) {
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TileOwnershipChanged, getX(), getY(), getOwner(), eOldOwner);
+			ScriptingEvents.TileOwnershipChanged.Hook(getX(), getY(), getOwner(), eOldOwner);
 			// lua modders likely will want to mess with improvements/resources on the tile, so do this *before* that is calculated and re-check
 			eBuilder = GetPlayerThatBuiltImprovement();
 			eImprovement = getImprovementType();
@@ -7139,12 +7082,9 @@ void CvPlot::setOwner(PlayerTypes eNewValue, int iAcquiringCityID, bool bCheckUn
 					newPlayer.SetCityDistanceHighwaterMark(bestHighWaterMark);
 					if(GC.GetEngineUserInterface()->isCityScreenUp())
 					{
-						CvInterfacePtr<ICvCity1> pHeadSelectedCity(GC.GetEngineUserInterface()->getHeadSelectedCity());
-						if(pHeadSelectedCity)
+						if(CvCity* pkHeadSelectedCity = ObjectHandles::headSelectedCity())
 						{
-							CvCity* pkHeadSelectedCity = GC.UnwrapCityPointer(pHeadSelectedCity.get());
-							CvInterfacePtr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(pkHeadSelectedCity->plot());
-							GC.GetEngineUserInterface()->lookAt(pDllPlot.get(), CAMERALOOKAT_CITY_ZOOM_IN);
+							gUI->lookAt(*pkHeadSelectedCity->plot(), CAMERALOOKAT_CITY_ZOOM_IN);
 						}
 					}
 				}
@@ -7198,12 +7138,10 @@ void CvPlot::setOwner(PlayerTypes eNewValue, int iAcquiringCityID, bool bCheckUn
 
 		if(GC.getGame().isDebugMode())
 		{
-			CvInterfacePtr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(this);
-			GC.GetEngineUserInterface()->UpdateCountryBorder(pDllPlot.get());
+			gUI->updateCountryBorder(*this);
 		}
 
-		CvInterfacePtr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(this);
-		GC.GetEngineUserInterface()->UpdateCountryBorder(pDllPlot.get());
+		gUI->updateCountryBorder(*this);
 		GC.GetEngineUserInterface()->setDirty(NationalBorders_DIRTY_BIT, true);
 		updateSymbols();
 		setOwningCity(eNewValue, iAcquiringCityID);
@@ -7316,7 +7254,7 @@ void CvPlot::setPlotType(PlotTypes eNewValue, bool bRecalculate, bool bRebuildGr
 	updateSeeFromSight(false, bRecalculate);
 
 	if (MOD_EVENTS_TERRAFORMING)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingPlot, TERRAFORMINGEVENT_PLOT, m_iX, m_iY, 0, eNewValue, m_ePlotType, -1, -1);
+		ScriptingEvents.TerraformingPlot.Hook(TERRAFORMINGEVENT_PLOT, m_iX, m_iY, 0, eNewValue, m_ePlotType, -1, -1);
 
 	TerrainTypes eTerrain = isHills() ? TERRAIN_HILL : (isMountain() ? TERRAIN_MOUNTAIN : NO_TERRAIN);
 	if (eTerrain != NO_TERRAIN)
@@ -7560,7 +7498,7 @@ void CvPlot::setTerrainType(TerrainTypes eNewValue, bool bRecalculate, bool bReb
 		}
 
 		if (MOD_EVENTS_TERRAFORMING)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingPlot, TERRAFORMINGEVENT_TERRAIN, m_iX, m_iY, 0, eNewValue, m_eTerrainType, -1, -1);
+			ScriptingEvents.TerraformingPlot.Hook(TERRAFORMINGEVENT_TERRAIN, m_iX, m_iY, 0, eNewValue, m_eTerrainType, -1, -1);
 
 		m_eTerrainType = eNewValue;
 
@@ -7678,11 +7616,10 @@ void CvPlot::setFeatureType(FeatureTypes eNewValue)
 			updateSeeFromSight(false,true);
 		}
 
-		CvInterfacePtr<ICvPlot1> pDllPlot(new CvDllPlot(this));
-		gDLL->GameplayFeatureChanged(pDllPlot.get(), eNewValue);
+		gEvents->FeatureChanged(*this, eNewValue);
 
 		if (MOD_EVENTS_TERRAFORMING) {
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingPlot, TERRAFORMINGEVENT_FEATURE, m_iX, m_iY, 0, eNewValue, m_eFeatureType, -1, -1);
+			ScriptingEvents.TerraformingPlot.Hook(TERRAFORMINGEVENT_FEATURE, m_iX, m_iY, 0, eNewValue, m_eFeatureType, -1, -1);
 		}
 
 		m_eFeatureType = eNewValue;
@@ -7803,7 +7740,7 @@ void CvPlot::setFeatureType(FeatureTypes eNewValue)
 		}
 
 		if (MOD_EVENTS_TILE_IMPROVEMENTS)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TileFeatureChanged, getX(), getY(), getOwner(), eOldFeature, eNewValue);
+			ScriptingEvents.TileFeatureChanged.Hook(getX(), getY(), getOwner(), eOldFeature, eNewValue);
 	}
 }
 
@@ -8214,7 +8151,7 @@ void CvPlot::setIsCity(bool bValue, int iCityID, int iWorkRange)
 		}
 
 		if (MOD_EVENTS_TERRAFORMING)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingPlot, TERRAFORMINGEVENT_CITY, m_iX, m_iY, 0, -1, getOwner(), -1, getOwningCityID());
+			ScriptingEvents.TerraformingPlot.Hook(TERRAFORMINGEVENT_CITY, m_iX, m_iY, 0, -1, getOwner(), -1, getOwningCityID());
 	}
 	
 	//setting flag
@@ -8251,7 +8188,7 @@ void CvPlot::setIsCity(bool bValue, int iCityID, int iWorkRange)
 		}
 
 		if (MOD_EVENTS_TERRAFORMING)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingPlot, TERRAFORMINGEVENT_CITY, m_iX, m_iY, 0, getOwner(), -1, getOwningCityID(), -1);
+			ScriptingEvents.TerraformingPlot.Hook(TERRAFORMINGEVENT_CITY, m_iX, m_iY, 0, getOwner(), -1, getOwningCityID(), -1);
 	}
 
 	m_bIsCity = bValue;
@@ -8635,7 +8572,7 @@ void CvPlot::setImprovementType(ImprovementTypes eNewValue, PlayerTypes eBuilder
 			CvBarbarians::ActivateBarbSpawner(this);
 
 			if (MOD_EVENTS_BARBARIANS)
-				GAMEEVENTINVOKE_HOOK(GAMEEVENT_BarbariansCampFounded, getX(), getY());
+				ScriptingEvents.BarbariansCampFounded.Hook(getX(), getY());
 		}
 
 		setUpgradeProgress(0);
@@ -8877,7 +8814,7 @@ void CvPlot::setImprovementType(ImprovementTypes eNewValue, PlayerTypes eBuilder
 					if (owningPlayerID == GC.getGame().getActivePlayer() && strncmp(newImprovementEntry.GetType(), "IMPROVEMENT_MOTTE_BAILEY", 64) == 0)
 					{
 						//string compares are faster than testing if the mod is activated, so perform this after the compare test.
-						if(gDLL->IsModActivated(CIV5_DLC_04_SCENARIO_MODID))
+						if(gEngine->isScenarioActive(FiraxisScenario::DLC_04))
 						{
 							gDLL->UnlockAchievement(ACHIEVEMENT_SCENARIO_04_BUILD_MOTTE);
 						}
@@ -9125,7 +9062,7 @@ void CvPlot::setImprovementType(ImprovementTypes eNewValue, PlayerTypes eBuilder
 	{
 		if (MOD_EVENTS_TILE_IMPROVEMENTS)
 		{
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TileImprovementChanged, getX(), getY(), getOwner(), eOldImprovement, eNewValue, IsImprovementPillaged());
+			ScriptingEvents.TileImprovementChanged.Hook(getX(), getY(), getOwner(), eOldImprovement, eNewValue, IsImprovementPillaged());
 		}
 
 		if (MOD_IMPROVEMENTS_EXTENSIONS && eNewValue != NO_IMPROVEMENT)
@@ -9370,7 +9307,7 @@ void CvPlot::SetImprovementPillaged(bool bPillaged, bool bEvents)
 		
 		if (bEvents && MOD_EVENTS_TILE_IMPROVEMENTS)
 		{
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TileImprovementChanged, getX(), getY(), getOwner(), getImprovementType(), getImprovementType(), IsImprovementPillaged());
+			ScriptingEvents.TileImprovementChanged.Hook(getX(), getY(), getOwner(), getImprovementType(), getImprovementType(), IsImprovementPillaged());
 		}
 	}
 
@@ -9502,7 +9439,7 @@ void CvPlot::setRouteType(RouteTypes eNewValue, PlayerTypes eBuilder)
 		updateYield();
 
 		if (MOD_EVENTS_TILE_IMPROVEMENTS)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_TileRouteChanged, getX(), getY(), getOwner(), eOldRoute, eNewValue, IsRoutePillaged());
+			ScriptingEvents.TileRouteChanged.Hook(getX(), getY(), getOwner(), eOldRoute, eNewValue, IsRoutePillaged());
 	}
 }
 
@@ -9537,7 +9474,7 @@ void CvPlot::SetRoutePillaged(bool bPillaged, bool bEvents)
 	m_bRoutePillaged = bPillaged;
 
 	if (bEvents && MOD_EVENTS_TILE_IMPROVEMENTS)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_TileRouteChanged, getX(), getY(), getOwner(), getRouteType(), getRouteType(), IsRoutePillaged());
+		ScriptingEvents.TileRouteChanged.Hook(getX(), getY(), getOwner(), getRouteType(), getRouteType(), IsRoutePillaged());
 }
 
 //	--------------------------------------------------------------------------------
@@ -12217,7 +12154,7 @@ bool CvPlot::setRevealed(TeamTypes eTeam, bool bNewValue, CvUnit* pUnit, bool bT
 	PRECONDITION(eTeam < MAX_TEAMS, "eTeam is expected to be within maximum bounds (invalid Index)");
 
 	TeamTypes eActiveTeam = GC.getGame().getActiveTeam();
-	ICvUserInterface2* pInterface =  GC.GetEngineUserInterface();
+	LegacyUserInterfaceShim* pInterface =  GC.GetEngineUserInterface();
 
 	bool bVisibilityUpdated = false;
 	bool bRevealed = isRevealed(eTeam) != bNewValue;
@@ -12265,23 +12202,11 @@ bool CvPlot::setRevealed(TeamTypes eTeam, bool bNewValue, CvUnit* pUnit, bool bT
 
 					if (MOD_EVENTS_NW_DISCOVERY)
 					{
-						GAMEEVENTINVOKE_HOOK(GAMEEVENT_NaturalWonderDiscovered, eTeam, getFeatureType(), getX(), getY(), (getNumMajorCivsRevealed() == 0), (pUnit?pUnit->getOwner():NO_PLAYER), (pUnit?pUnit->GetID():-1));
+						ScriptingEvents.NaturalWonderDiscovered.Hook(eTeam, getFeatureType(), getX(), getY(), getNumMajorCivsRevealed() == 0, pUnit?pUnit->getOwner():NO_PLAYER, pUnit);
 					}
 					else
 					{
-						ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-						if (pkScriptSystem) 
-						{
-							CvLuaArgsHandle args;
-							args->Push(eTeam);
-							args->Push(getFeatureType());
-							args->Push(getX());
-							args->Push(getY());
-							args->Push((getNumMajorCivsRevealed() == 0)); // bFirst
-
-							bool bResult = false;
-							LuaSupport::CallHook(pkScriptSystem, "NaturalWonderDiscovered", args.get(), bResult);
-						}
+						ScriptingEvents.NaturalWonderDiscovered_Vanilla.Hook(eTeam, getFeatureType(), getX(), getY(), getNumMajorCivsRevealed() == 0);
 					}
 					
 					Localization::String strText = Localization::Lookup("TXT_KEY_NOTIFICATION_FOUND_NATURAL_WONDER");
@@ -12451,8 +12376,7 @@ bool CvPlot::setRevealed(TeamTypes eTeam, bool bNewValue, CvUnit* pUnit, bool bT
 							}
 						}
 
-						CvInterfacePtr<ICvPlot1> pDllPlot(new CvDllPlot(this));
-						gDLL->GameplayNaturalWonderRevealed(pDllPlot.get());
+						gEvents->NaturalWonderRevealed(*this);
 					}
 				}
 			}
@@ -12538,7 +12462,7 @@ bool CvPlot::setRevealed(TeamTypes eTeam, bool bNewValue, CvUnit* pUnit, bool bT
 				}	
 			}
 
-			if (pInterface->GetHeadSelectedUnit() != NULL)
+			if (ObjectHandles::headSelectedUnit() != NULL)
 			{
 				// This is what determines if the camera jumps quickly or slowly - if we're revealing new plots go slower.  The following function sets this flag
 				pInterface->SetSelectedUnitRevealingNewPlots(true);
@@ -12607,7 +12531,7 @@ bool CvPlot::setRevealed(TeamTypes eTeam, bool bNewValue, CvUnit* pUnit, bool bT
 	}
 	
 	if (MOD_EVENTS_TILE_REVEALED && bNewValue && bRevealed)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_TileRevealed, getX(), getY(), eTeam, eFromTeam, (kTeam.isMajorCiv() && iRevealedMajors == 0), (pUnit ? pUnit->getOwner() : NO_PLAYER), (pUnit ? pUnit->GetID() : -1));
+		ScriptingEvents.TileRevealed.Hook(getX(), getY(), eTeam, eFromTeam, kTeam.isMajorCiv() && iRevealedMajors == 0, pUnit ? pUnit->getOwner() : NO_PLAYER, pUnit);
 
 	// This is badly named, as it's actually an on/off "revealed to any major" flag, not a counter
 	if (getNumMajorCivsRevealed() == 0)
@@ -13117,18 +13041,7 @@ bool CvPlot::changeBuildProgress(BuildTypes eBuild, int iChange, PlayerTypes ePl
 
 			bFinished = true;
 
-			ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-			if(pkScriptSystem)
-			{
-				CvLuaArgsHandle args;
-				args->Push(ePlayer);
-				args->Push(getX());
-				args->Push(getY());
-				args->Push(eImprovement);
-
-				bool bResult = false;
-				LuaSupport::CallHook(pkScriptSystem, "BuildFinished", args.get(), bResult);
-			}
+			ScriptingEvents.BuildFinished.Hook(ePlayer, getX(), getY(), eImprovement);
 		}
 	}
 
@@ -13250,8 +13163,7 @@ void CvPlot::changeInvisibleVisibilityCountUnit(TeamTypes eTeam, int iChange)
 
 					if (NULL != pLoopUnit && pLoopUnit->getTeam() != activeTeam && pLoopUnit->IsHiddenByNearbyUnit(pLoopUnit->plot()))
 					{
-						CvInterfacePtr<ICvUnit1> pDllUnit(new CvDllUnit(pLoopUnit));
-						gDLL->GameplayUnitVisibility(pDllUnit.get(), bNewInvisibleVisible, true);
+						gEvents->UnitVisibility(*pLoopUnit, bNewInvisibleVisible, true);
 					}
 				}
 
@@ -13346,8 +13258,7 @@ void CvPlot::changeInvisibleVisibilityCount(TeamTypes eTeam, InvisibleTypes eInv
 
 					if (NULL != pLoopUnit && pLoopUnit->getTeam() != activeTeam && pLoopUnit->getInvisibleType() == eInvisible)
 					{
-						CvInterfacePtr<ICvUnit1> pDllUnit(new CvDllUnit(pLoopUnit));
-						gDLL->GameplayUnitVisibility(pDllUnit.get(), bNewInvisibleVisible, true);
+						gEvents->UnitVisibility(*pLoopUnit, bNewInvisibleVisible, true);
 					}
 				}
 
@@ -13522,7 +13433,7 @@ CvUnit* CvPlot::getUnitByIndex(int iIndex) const
 		{
 			CvString msg; CvString::format(msg, "*** PLOT UNIT DESYNC *** getUnitByIndex: stale IDInfo at index %d (owner %d, id %d) on plot (%d,%d). Plot has %d units.",
 				iIndex, (int)pUnitNode->eOwner, pUnitNode->iID, getX(), getY(), getNumUnits());
-			gGlobals.getDLLIFace()->sendChat(msg, CHATTARGET_ALL, NO_PLAYER);
+			gNetwork->sendChat(msg.c_str(), CHATTARGET_ALL, NO_PLAYER);
 		}
 		return pUnit;
 	}
@@ -13574,7 +13485,7 @@ void CvPlot::addUnit(CvUnit* pUnit, bool bUpdate)
 			{
 				CvString msg; CvString::format(msg, "*** PLOT UNIT DESYNC *** addUnit: stale IDInfo (owner %d, id %d) on plot (%d,%d) while adding unit (owner %d, id %d). Removing stale entry. Plot has %d units.",
 					(int)pUnitNode->eOwner, pUnitNode->iID, getX(), getY(), (int)pUnit->getOwner(), pUnit->GetID(), getNumUnits());
-				gGlobals.getDLLIFace()->sendChat(msg, CHATTARGET_ALL, NO_PLAYER);
+				gNetwork->sendChat(msg.c_str(), CHATTARGET_ALL, NO_PLAYER);
 			}
 			m_units.deleteNode(pUnitNode);
 			pUnitNode = headUnitNode();
@@ -13622,7 +13533,7 @@ void CvPlot::removeUnit(CvUnit* pUnit, bool bUpdate, bool bExpectAtPlot)
 			{
 				CvString msg; CvString::format(msg, "*** PLOT UNIT DESYNC *** removeUnit: stale IDInfo (owner %d, id %d) on plot (%d,%d) while removing unit (owner %d, id %d). Removing stale entry.",
 					(int)pUnitNode->eOwner, pUnitNode->iID, getX(), getY(), (int)pUnit->getOwner(), pUnit->GetID());
-				gGlobals.getDLLIFace()->sendChat(msg, CHATTARGET_ALL, NO_PLAYER);
+				gNetwork->sendChat(msg.c_str(), CHATTARGET_ALL, NO_PLAYER);
 			}
 			m_units.deleteNode(pUnitNode);
 			pUnitNode = headUnitNode();
@@ -13645,7 +13556,7 @@ void CvPlot::removeUnit(CvUnit* pUnit, bool bUpdate, bool bExpectAtPlot)
 	{
 		CvString msg; CvString::format(msg, "*** PLOT UNIT DESYNC *** removeUnit: unit (owner %d, id %d) not found on plot (%d,%d). Unit coords: (%d,%d). Plot has %d units.",
 			(int)pUnit->getOwner(), pUnit->GetID(), getX(), getY(), pUnit->getX(), pUnit->getY(), getNumUnits());
-		gGlobals.getDLLIFace()->sendChat(msg, CHATTARGET_ALL, NO_PLAYER);
+		gNetwork->sendChat(msg.c_str(), CHATTARGET_ALL, NO_PLAYER);
 	}
 
 	GC.getMap().plotManager().RemoveUnit(pUnit->GetIDInfo(), m_iX, m_iY, static_cast<uint>(-1));
@@ -14112,11 +14023,30 @@ enum eRoadTypes
 /// not saved.
 void CvPlot::SetCityArtRepairNeeded()
 {
-	if (!GC.IsGraphicsInitialized() || Exe::CanRepairCityArt() != Exe::REASON_OK)
+	if (!GC.IsGraphicsInitialized() || gBinaryPatches->canRepairCityArt() != BinaryPatch::REASON_OK)
 		return;
 
 	m_bCityArtRepairNeeded = true;
 	setLayoutDirty(true);
+}
+
+//	--------------------------------------------------------------------------------
+/// Whether the city has a building that the engine shows at the Palace position
+static bool HasBuildingAtPalacePosition(const CvCity& kCity)
+{
+	const int PALACE_DISPLAY_POSITION = 32;
+
+	for (int i = 0; i < GC.getNumBuildingInfos(); ++i)
+	{
+		const BuildingTypes eBuilding = static_cast<BuildingTypes>(i);
+		const CvBuildingEntry* pkBuilding = GC.getBuildingInfo(eBuilding);
+
+		if (pkBuilding != NULL && pkBuilding->GetPreferredDisplayPosition() == PALACE_DISPLAY_POSITION
+			&& kCity.GetCityBuildings()->GetNumBuilding(eBuilding) > 0)
+			return true;
+	}
+
+	return false;
 }
 
 //	--------------------------------------------------------------------------------
@@ -14126,8 +14056,9 @@ bool CvPlot::RepairCityArt()
 	if (!m_bCityArtRepairNeeded)
 		return false;
 
-	CvCity* pCity = getPlotCity();
-	if (pCity != NULL && Exe::TryRepairCityArt(*pCity) == Exe::REASON_BUSY)
+	// A building the city has belongs there; the engine replaces its model itself when the building's art changes
+	const CvCity* pCity = getPlotCity();
+	if (pCity != NULL && !HasBuildingAtPalacePosition(*pCity) && gBinaryPatches->tryRepairCityArt(*pCity) == BinaryPatch::REASON_BUSY)
 		return true;
 
 	m_bCityArtRepairNeeded = false;
@@ -14271,10 +14202,8 @@ void CvPlot::updateLayout(bool bDebug)
 		}
 	}
 
-	CvInterfacePtr<ICvPlot1> pDllPlot(new CvDllPlot(this));
-	gDLL->GameplayPlotStateChange
-	(
-	    pDllPlot.get(),
+	gEvents->PlotStateChange(
+	    *this,
 	    eThisResource,
 	    eThisImprovement,
 	    improvementState,
@@ -14634,28 +14563,15 @@ char CvPlot::GetContinentType() const
 void CvPlot::SetContinentType(const char cContinent)
 {
 	if (MOD_EVENTS_TERRAFORMING)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingPlot, TERRAFORMINGEVENT_CONTINENT, m_iX, m_iY, 0, cContinent, m_cContinentType, -1, -1);
+		ScriptingEvents.TerraformingPlot.Hook(TERRAFORMINGEVENT_CONTINENT, m_iX, m_iY, 0, cContinent, m_cContinentType, -1, -1);
 
 	m_cContinentType = cContinent;
 }
 
 //	--------------------------------------------------------------------------------
-CvSyncArchive<CvPlot>& CvPlot::getSyncArchive()
-{
-	return m_syncArchive;
-}
-
-//	--------------------------------------------------------------------------------
-const CvSyncArchive<CvPlot>& CvPlot::getSyncArchive() const
-{
-	return m_syncArchive;
-}
-
-//	--------------------------------------------------------------------------------
-std::string CvPlot::debugDump(const FAutoVariableBase& var) const
+std::string CvPlot::debugDump(const std::string& varName) const
 {
 	std::ostringstream result;
-	std::string varName = var.name();
 	
 	// Plot coordinates
 	result << "Plot: (" << getX() << "," << getY() << ")";
@@ -14714,12 +14630,6 @@ std::string CvPlot::debugDump(const FAutoVariableBase& var) const
 	}
 	
 	return result.str();
-}
-
-//	--------------------------------------------------------------------------------
-std::string CvPlot::stackTraceRemark(const FAutoVariableBase& var) const
-{
-	return debugDump(var);
 }
 
 //	---------------------------------------------------------------------------

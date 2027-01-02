@@ -6,8 +6,6 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h" 
-#include "CvGameCoreDLLUtil.h" 
-#include "ICvDLLUserInterface.h" 
 #include "CvGameCoreUtils.h" 
 #include "CvInfosSerializationHelper.h" 
 #include "CvCitySpecializationAI.h"
@@ -25,7 +23,6 @@
 
 #include "CvGrandStrategyAI.h"
 
-#include "LintFree.h"
 #include "CvTradeClasses.h"
 
 //=====================================
@@ -93,7 +90,7 @@ void CvGameTrade::DoTurn (void)
 int CvGameTrade::GetLongestPotentialTradeRoute(int iCityIndex, DomainTypes eDomain)
 {
 	//we have two sets of caches ...
-	const std::map<int, std::map<DomainTypes, int>>& longestRoutes = CvGame::IsGameCoreUpdate() ? m_aiLongestPotentialTradeRoute : m_aiLongestPotentialTradeRouteUi;
+	const std::map<int, std::map<DomainTypes, int>>& longestRoutes = Threading::isUpdateThread() ? m_aiLongestPotentialTradeRoute : m_aiLongestPotentialTradeRouteUi;
 
 	std::map<int, std::map<DomainTypes, int>>::const_iterator cityIt = longestRoutes.find(iCityIndex);
 	if (cityIt == longestRoutes.end())
@@ -109,7 +106,7 @@ int CvGameTrade::GetLongestPotentialTradeRoute(int iCityIndex, DomainTypes eDoma
 void CvGameTrade::SetLongestPotentialTradeRoute(int iValue, int iCityIndex, DomainTypes eDomain)
 {
 	//we have two sets of caches ...
-	std::map<int, std::map<DomainTypes, int>>& longestRoutes = CvGame::IsGameCoreUpdate() ? m_aiLongestPotentialTradeRoute : m_aiLongestPotentialTradeRouteUi;
+	std::map<int, std::map<DomainTypes, int>>& longestRoutes = Threading::isUpdateThread() ? m_aiLongestPotentialTradeRoute : m_aiLongestPotentialTradeRouteUi;
 	longestRoutes[iCityIndex].insert(std::make_pair(eDomain, iValue));
 }
 
@@ -118,7 +115,7 @@ void CvGameTrade::SetLongestPotentialTradeRoute(int iValue, int iCityIndex, Doma
 void CvGameTrade::ClearTradePathsCacheIfRequested()
 {
 	const int iClearRequests = m_iTradePathsClearRequests;
-	if (CvGame::IsGameCoreUpdate())
+	if (Threading::isUpdateThread())
 	{
 		if (m_iTradePathsClearedCore != iClearRequests)
 		{
@@ -139,7 +136,7 @@ void CvGameTrade::ClearTradePathsCacheIfRequested()
 
 TradePathLookup& CvGameTrade::GetTradePathsCache(bool bWater)
 {
-	if (CvGame::IsGameCoreUpdate())
+	if (Threading::isUpdateThread())
 	{
 		if (bWater)
 			return m_aPotentialTradePathsWater;
@@ -156,13 +153,13 @@ TradePathLookup& CvGameTrade::GetTradePathsCache(bool bWater)
 int CvGameTrade::GetTradePathsCacheUpdateCounter(PlayerTypes ePlayer)
 {
 	//we have two sets of caches ...
-	return CvGame::IsGameCoreUpdate() ? m_lastTradePathUpdate[ePlayer] : m_lastTradePathUpdateUi[ePlayer];
+	return Threading::isUpdateThread() ? m_lastTradePathUpdate[ePlayer] : m_lastTradePathUpdateUi[ePlayer];
 }
 
 void CvGameTrade::SetTradePathsCacheUpdateCounter(PlayerTypes ePlayer, int iValue)
 {
 	//we have two sets of caches ...
-	if (CvGame::IsGameCoreUpdate())
+	if (Threading::isUpdateThread())
 		m_lastTradePathUpdate[ePlayer] = iValue;
 	else
 		m_lastTradePathUpdateUi[ePlayer] = iValue;
@@ -741,7 +738,7 @@ bool CvGameTrade::CanCreateTradeRoute(CvCity* pOriginCity, CvCity* pDestCity, Do
 	}
 	if (MOD_EVENTS_TRADE_ROUTES)
 	{
-		if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_PlayerCanCreateTradeRoute, pOriginCity->getOwner(), pOriginCity->GetID(), pDestCity->getOwner(), pDestCity->GetID(), eDomain, eConnectionType) == GAMEEVENTRETURN_FALSE)
+		if (!ScriptingEvents.PlayerCanCreateTradeRoute.TestAll(pOriginCity->getOwner(), pOriginCity, pDestCity->getOwner(), pDestCity, eDomain, eConnectionType))
 			return false;
 	}
 
@@ -2319,8 +2316,7 @@ void CvGameTrade::DisplayTemporaryPopupTradeRoute(int iDestX, int iDestY, TradeC
 	int iOriginY = 0;
 	PlayerTypes eOriginPlayer;
 
-	CvInterfacePtr<ICvUnit1> pSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	CvUnit* pkSelectedUnit = GC.UnwrapUnitPointer(pSelectedUnit.get());
+	CvUnit* pkSelectedUnit = ObjectHandles::headSelectedUnit();
 	ASSERT(pkSelectedUnit != NULL);
 	if (pkSelectedUnit)
 	{
@@ -2799,7 +2795,7 @@ void CvPlayerTrade::MoveUnits (void)
 					}
 					if(pDestCity != NULL && pOriginCity != NULL)
 					{
-						GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerTradeRouteCompleted, pOriginCity->getOwner(), pOriginCity->GetID(), pDestCity->getOwner(), pDestCity->GetID(), eDomain, pTradeConnection->m_eConnectionType);
+						ScriptingEvents.PlayerTradeRouteCompleted.Hook(pOriginCity->getOwner(), pOriginCity, pDestCity->getOwner(), pDestCity, eDomain, pTradeConnection->m_eConnectionType);
 					}
 				}
 
@@ -4707,20 +4703,16 @@ const TradeConnection* CvPlayerTrade::GetTradeConnection(CvCity* pOriginCity, Cv
 
 CvPlayerTrade::SPlayerTradeStats& CvPlayerTrade::UpdateTradeStats()
 {
-	bool bGameCoreThread = CvGame::IsGameCoreUpdate();
-	SPlayerTradeStats& stats = bGameCoreThread ? m_tradeStats : m_tradeStatsUi;
+	const bool bUpdateThread = Threading::isUpdateThread();
+	SPlayerTradeStats& stats = bUpdateThread ? m_tradeStats : m_tradeStatsUi;
 	if (stats.iTurnSliceBuilt == GC.getGame().getTurnSlice())
 		return stats;
 
-	//the UI thread rebuilds under the game core lock, which route changes (ResetTradeStats) run under, so none can
-	//land in the middle. If the game core holds it right now, keep the old counts and rebuild on a later call
-	bool bTookLock = false;
-	if (!bGameCoreThread && !gDLL->HasGameCoreLock())
-	{
-		if (!gDLL->TryGameCoreLock())
-			return stats;
-		bTookLock = true;
-	}
+	//rebuild under the lock, so no route change (ResetTradeStats) can land in the middle. If the UI thread cannot have it
+	//right now, keep the old counts and rebuild on a later call
+	Threading::ExclusiveReadScope kLock(bUpdateThread ? Threading::ExclusiveReadScope::WAIT : Threading::ExclusiveReadScope::TRY);
+	if (!kLock.acquired())
+		return stats;
 
 	stats.reset();
 
@@ -4753,8 +4745,6 @@ CvPlayerTrade::SPlayerTradeStats& CvPlayerTrade::UpdateTradeStats()
 	}
 
 	stats.iTurnSliceBuilt = GC.getGame().getTurnSlice();
-	if (bTookLock)
-		gDLL->ReleaseGameCoreLock();
 	return stats;
 }
 
@@ -5274,7 +5264,7 @@ bool CvPlayerTrade::PlunderTradeRoute(int iTradeConnectionID, CvUnit* pUnit)
 	}
 
 	if (MOD_EVENTS_TRADE_ROUTE_PLUNDERED)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerPlunderedTradeRoute, pUnit->getOwner(), pUnit->GetID(), iPlunderGoldValue, pOriginCity->getOwner(), pOriginCity->GetID(), pDestCity->getOwner(), pDestCity->GetID(), eConnectionType, eDomain);
+		ScriptingEvents.PlayerPlunderedTradeRoute.Hook(pUnit->getOwner(), pUnit, iPlunderGoldValue, pOriginCity->getOwner(), pOriginCity, pDestCity->getOwner(), pDestCity, eConnectionType, eDomain);
 
 	 if(!pTradeConnection->m_aPlotList.empty())
 	 {

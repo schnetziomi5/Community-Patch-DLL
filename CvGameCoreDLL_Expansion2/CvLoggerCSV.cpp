@@ -1,11 +1,6 @@
 #include "CvGameCoreDLLPCH.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvLoggerCSV.h"
-
-// Include this after all other headers.
-#define LINT_WARNINGS_ONLY
-#include "LintFree.h"
 
 void  CvLoggerCSV::WriteCSVLog(const char* strLogName, const char* strHeader)
 	{

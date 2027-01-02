@@ -6,11 +6,7 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
-
-// include this after all other headers!
-#include "LintFree.h"
 
 CvProjectEntry::CvProjectEntry(void):
 	m_eFreeBuilding(NO_BUILDINGCLASS),

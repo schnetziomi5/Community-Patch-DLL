@@ -1,0 +1,384 @@
+#include "CvGameCoreDLLPCH.h"
+#include "!LegacyCallShims.h"
+#include "VPContentPackages.h"
+
+namespace
+{
+	inline IEngineSession* session() { return getEngineSession(); }
+	inline IEngineNetwork* network() { return getEngineNetwork(); }
+	inline IEngineUserInterface* ui() { return getEngineUserInterface(); }
+	inline IEngineGameplayEvents* events() { return getEngineGameplayEvents(); }
+	inline IEngineAchievements* achievements() { return getEngineAchievements(); }
+
+	// Ids as handles
+	inline CvUnit* unitOf(const IDInfo& id)
+	{
+		return (id.eOwner >= 0 && id.eOwner < MAX_PLAYERS) ? GET_PLAYER(id.eOwner).getUnit(id.iID) : NULL;
+	}
+	inline CvCity* cityOf(const IDInfo& id)
+	{
+		return (id.eOwner >= 0 && id.eOwner < MAX_PLAYERS) ? GET_PLAYER(id.eOwner).getCity(id.iID) : NULL;
+	}
+}
+
+//======================================================================================================================
+// LegacyEngineUtilityShim
+
+// Session
+void LegacyEngineUtilityShim::DoTurn() { session()->doTurn(); }
+bool LegacyEngineUtilityShim::CanAdvanceTurn() { return session()->canAdvanceTurn(); }
+float LegacyEngineUtilityShim::getSecsPerTurn() { return session()->getSecsPerTurn(); }
+int LegacyEngineUtilityShim::getTurnsPerMinute() { return session()->getTurnsPerMinute(); }
+void LegacyEngineUtilityShim::PublishNewGameTurn(int gameTurn) { session()->publishNewGameTurn(gameTurn); }
+void LegacyEngineUtilityShim::PublishActivePlayer(PlayerTypes ePlayer, PlayerTypes eOldPlayer) { session()->publishActivePlayer(ePlayer, eOldPlayer); }
+bool LegacyEngineUtilityShim::GetAutorun() { return session()->getAutorun(); }
+void LegacyEngineUtilityShim::sendTurnComplete() { session()->sendTurnComplete(); }
+bool LegacyEngineUtilityShim::sendTurnUnready() { return session()->sendTurnUnready(); }
+void LegacyEngineUtilityShim::sendAutoMoves() { session()->sendAutoMoves(); }
+bool LegacyEngineUtilityShim::HasSentTurnComplete() { return session()->hasSentTurnComplete(); }
+bool LegacyEngineUtilityShim::HasReceivedTurnComplete(PlayerTypes ePlayer) { return session()->hasReceivedTurnComplete(ePlayer); }
+bool LegacyEngineUtilityShim::HasReceivedTurnAllCompleteFromAllPlayers() { return session()->hasReceivedTurnAllCompleteFromAllPlayers(); }
+void LegacyEngineUtilityShim::sendPlayerInitialAIProcessed() { session()->sendPlayerInitialAIProcessed(); }
+bool LegacyEngineUtilityShim::allAICivsProcessedThisTurn() { return session()->allAICivsProcessedThisTurn(); }
+void LegacyEngineUtilityShim::SendAICivsProcessed() { session()->sendAICivsProcessed(); }
+void LegacyEngineUtilityShim::sendTurnReminder(PlayerTypes toPlayer) { session()->sendTurnReminder(toPlayer); }
+void LegacyEngineUtilityShim::FlushTurnReminders() { session()->flushTurnReminders(); }
+void LegacyEngineUtilityShim::sendPbemTurn(PlayerTypes ePlayer) { session()->sendPbemTurn(ePlayer); }
+void LegacyEngineUtilityShim::DoMapSetup(int iWorldNumPlots) { session()->doMapSetup(iWorldNumPlots); }
+void LegacyEngineUtilityShim::SaveGame(SaveGameTypes eSaveGame) { session()->saveGame(eSaveGame); }
+void LegacyEngineUtilityShim::LoadGame() { session()->loadGame(); }
+void LegacyEngineUtilityShim::AutoSave(bool bInitial, bool bPostTurn) { session()->autoSave(bInitial, bPostTurn); }
+void LegacyEngineUtilityShim::QuickSave() { session()->quickSave(); }
+void LegacyEngineUtilityShim::QuickLoad() { session()->quickLoad(); }
+bool LegacyEngineUtilityShim::saveReplay() { return session()->saveReplay(); }
+void LegacyEngineUtilityShim::RestartGame() { session()->restartGame(); }
+
+// Network
+bool LegacyEngineUtilityShim::IsHost() { return network()->isHost(); }
+bool LegacyEngineUtilityShim::IsPitbossHost() { return network()->isPitbossHost(); }
+bool LegacyEngineUtilityShim::IsPlayerConnected(PlayerTypes playerId) { return network()->isPlayerConnected(playerId); }
+bool LegacyEngineUtilityShim::IsPlayerKicked(int iPlayerID) { return network()->isPlayerKicked(iPlayerID); }
+bool LegacyEngineUtilityShim::IsPlayerHotJoining(int iPlayerID) { return network()->isPlayerHotJoining(iPlayerID); }
+int LegacyEngineUtilityShim::getAssignedNetworkID(int iPlayerID) { return network()->getAssignedNetworkID(iPlayerID); }
+bool LegacyEngineUtilityShim::ReseatConnectedPlayer(PlayerTypes p) { return network()->reseatConnectedPlayer(p); }
+void LegacyEngineUtilityShim::openSlot(PlayerTypes eID) { network()->openSlot(eID); }
+void LegacyEngineUtilityShim::closeSlot(PlayerTypes eID) { network()->closeSlot(eID); }
+void LegacyEngineUtilityShim::netDisconnect() { network()->netDisconnect(); }
+void LegacyEngineUtilityShim::getPassword(PlayerTypes ePlayer) { network()->getPassword(ePlayer); }
+void LegacyEngineUtilityShim::BeginSendBundle() { network()->beginSendBundle(); }
+void LegacyEngineUtilityShim::EndSendBundle() { network()->endSendBundle(); }
+void LegacyEngineUtilityShim::sendPlayerInfo(PlayerTypes eActivePlayer) { network()->sendPlayerInfo(eActivePlayer); }
+void LegacyEngineUtilityShim::sendPlayerOption(PlayerOptionTypes eOption, bool bValue) { network()->sendPlayerOption(eOption, bValue); }
+void LegacyEngineUtilityShim::sendPushMission(int iUnitID, MissionTypes eMission, int iData1, int iData2, int iFlags, bool bShift)
+{
+	network()->sendPushMission(iUnitID, eMission, iData1, iData2, iFlags, bShift);
+}
+void LegacyEngineUtilityShim::sendSwapUnits(int iUnitID, MissionTypes eMission, int iData1, int iData2, int iFlags, bool bShift)
+{
+	network()->sendSwapUnits(iUnitID, eMission, iData1, iData2, iFlags, bShift);
+}
+void LegacyEngineUtilityShim::sendAutoMission(int iUnitID) { network()->sendAutoMission(iUnitID); }
+void LegacyEngineUtilityShim::sendDoCommand(int iUnitID, CommandTypes eCommand, int iData1, int iData2, bool bAlt)
+{
+	network()->sendDoCommand(iUnitID, eCommand, iData1, iData2, bAlt);
+}
+void LegacyEngineUtilityShim::sendPushOrder(int iCityID, OrderTypes eOrder, int iData, bool bAlt, bool bShift, bool bCtrl)
+{
+	network()->sendPushOrder(iCityID, eOrder, iData, bAlt, bShift, bCtrl);
+}
+void LegacyEngineUtilityShim::sendPopOrder(int iCity, int iNum) { network()->sendPopOrder(iCity, iNum); }
+void LegacyEngineUtilityShim::sendSwapOrder(int iCity, int iNum0) { network()->sendSwapOrder(iCity, iNum0); }
+void LegacyEngineUtilityShim::sendPurchase(int iCity, UnitTypes eUnitType, BuildingTypes eBuildingType, ProjectTypes eProjectType, int ePurchaseYield)
+{
+	network()->sendPurchase(iCity, eUnitType, eBuildingType, eProjectType, ePurchaseYield);
+}
+void LegacyEngineUtilityShim::sendDoTask(int iCity, TaskTypes eTask, int iData1, int iData2, bool bOption, bool bAlt, bool bShift, bool bCtrl)
+{
+	network()->sendDoTask(iCity, eTask, iData1, iData2, bOption, bAlt, bShift, bCtrl);
+}
+void LegacyEngineUtilityShim::SendFaithPurchase(PlayerTypes ePlayer, FaithPurchaseTypes eFaithPurchaseType, int iFaithPurchaseIndex)
+{
+	network()->sendFaithPurchase(ePlayer, eFaithPurchaseType, iFaithPurchaseIndex);
+}
+void LegacyEngineUtilityShim::sendLaunch(PlayerTypes ePlayer, VictoryTypes eVictory) { network()->sendLaunch(ePlayer, eVictory); }
+void LegacyEngineUtilityShim::sendSetSwappableGreatWork(PlayerTypes ePlayer, int iWorkClass, int iWorkIndex)
+{
+	network()->sendSetSwappableGreatWork(ePlayer, iWorkClass, iWorkIndex);
+}
+void LegacyEngineUtilityShim::sendSwapGreatWorks(PlayerTypes ePlayer1, int iWork1, PlayerTypes ePlayer2, int iWork2)
+{
+	network()->sendSwapGreatWorks(ePlayer1, iWork1, ePlayer2, iWork2);
+}
+void LegacyEngineUtilityShim::sendMoveGreatWorks(PlayerTypes ePlayer, int iCity1, int iBuildingClass1, int iWorkIndex1, int iCity2, int iBuildingClass2, int iWorkIndex2)
+{
+	network()->sendMoveGreatWorks(ePlayer, iCity1, iBuildingClass1, iWorkIndex1, iCity2, iBuildingClass2, iWorkIndex2);
+}
+void LegacyEngineUtilityShim::sendMinorPledgeProtection(PlayerTypes eMajor, PlayerTypes eMinor, bool bProtect, bool bPledgeNowBroken)
+{
+	network()->sendMinorPledgeProtection(eMajor, eMinor, bProtect, bPledgeNowBroken);
+}
+void LegacyEngineUtilityShim::sendMinorGiftGold(PlayerTypes eMinor, int iGold) { network()->sendMinorGiftGold(eMinor, iGold); }
+void LegacyEngineUtilityShim::sendMinorGiftTileImprovement(PlayerTypes eMajor, PlayerTypes eMinor, int iPlotX, int iPlotY)
+{
+	network()->sendMinorGiftTileImprovement(eMajor, eMinor, iPlotX, iPlotY);
+}
+void LegacyEngineUtilityShim::sendMinorBullyGold(PlayerTypes eBully, PlayerTypes eMinor, int iGold) { network()->sendMinorBullyGold(eBully, eMinor, iGold); }
+void LegacyEngineUtilityShim::sendMinorBullyUnit(PlayerTypes eBully, PlayerTypes eMinor, UnitTypes eUnitType) { network()->sendMinorBullyUnit(eBully, eMinor, eUnitType); }
+void LegacyEngineUtilityShim::sendMinorBuyout(PlayerTypes eMajor, PlayerTypes eMinor) { network()->sendMinorBuyout(eMajor, eMinor); }
+void LegacyEngineUtilityShim::sendFromUIDiploEvent(PlayerTypes eOtherPlayer, FromUIDiploEventTypes eEvent, int iArg1, int iArg2)
+{
+	network()->sendFromUIDiploEvent(eOtherPlayer, eEvent, iArg1, iArg2);
+}
+void LegacyEngineUtilityShim::sendChat(const CvString& szChatString, ChatTargetTypes eTargetType, PlayerTypes toWho)
+{
+	network()->sendChat(szChatString.c_str(), eTargetType, toWho);
+}
+
+// User interface
+void LegacyEngineUtilityShim::GameplayMinimapUnitSelect(int iX, int iY) { ui()->minimapUnitSelect(iX, iY); }
+void LegacyEngineUtilityShim::GameplayMinimapNotification(int iX, int iY, int iID) { ui()->minimapNotification(iX, iY, iID); }
+void LegacyEngineUtilityShim::GameplayOpenOptionsScreen() { ui()->openOptionsScreen(); }
+void LegacyEngineUtilityShim::GameplaySearchForPediaEntry(const char* c) { ui()->searchForPediaEntry(c); }
+void LegacyEngineUtilityShim::GameplayDiplomacyAILeaderMessage(PlayerTypes ePlayer, DiploUIStateTypes eDiploUIState, const char* szLeaderMessage, LeaderheadAnimationTypes eAction, int iData1)
+{
+	ui()->diplomacyAILeaderMessage(ePlayer, eDiploUIState, szLeaderMessage, eAction, iData1);
+}
+void LegacyEngineUtilityShim::NotifySpecificAILeaderInGame(PlayerTypes ePlayer) { ui()->notifySpecificAILeaderInGame(ePlayer); }
+void LegacyEngineUtilityShim::DoClearDiplomacyTradeTable() { ui()->clearDiplomacyTradeTable(); }
+void LegacyEngineUtilityShim::SetAdvisorBadAttackInterrupt(bool bValue) { ui()->setAdvisorBadAttackInterrupt(bValue); }
+void LegacyEngineUtilityShim::SetAdvisorCityAttackInterrupt(bool bValue) { ui()->setAdvisorCityAttackInterrupt(bValue); }
+bool LegacyEngineUtilityShim::GetAdvisorBadAttackInterrupt() { return ui()->getAdvisorBadAttackInterrupt(); }
+bool LegacyEngineUtilityShim::GetAdvisorCityAttackInterrupt() { return ui()->getAdvisorCityAttackInterrupt(); }
+int LegacyEngineUtilityShim::GetTutorialLevel() { return ui()->getTutorialLevel(); }
+bool LegacyEngineUtilityShim::altKey() { return ui()->altKey(); }
+bool LegacyEngineUtilityShim::shiftKey() { return ui()->shiftKey(); }
+
+// Gameplay events: plots, map
+void LegacyEngineUtilityShim::GameplayFOWChanged(int x, int y, int eFOWType, bool bSetAll) { events()->FOWChanged(x, y, eFOWType, bSetAll); }
+void LegacyEngineUtilityShim::GameplayWorldAnchor(GenericWorldAnchorTypes eAnchor, bool bAdd, int iX, int iY, int iData1) { events()->WorldAnchor(eAnchor, bAdd, iX, iY, iData1); }
+void LegacyEngineUtilityShim::GameplayBridgeChanged(bool bBridge, unsigned char newBridgeStyle) { events()->BridgeChanged(bBridge, newBridgeStyle); }
+void LegacyEngineUtilityShim::TradeVisuals_NewRoute(int iRoute, int iPlayer, TradeConnectionType type, int nPlots, int x[], int y[])
+{
+	const CvMap& kMap = GC.getMap();
+	std::vector<int32> plots;
+	plots.reserve(nPlots > 0 ? nPlots : 0);
+	for (int i = 0; i < nPlots; ++i)
+		if (const CvPlot* pPlot = kMap.plot(x[i], y[i]))
+			plots.push_back(pPlot->GetPlotIndex());
+	events()->TradeRouteOverlayAdd(iRoute, iPlayer, type, plots.empty() ? ConstArray<int32>::empty() : ConstArray<int32>::make(&plots[0], (uint32)plots.size()));
+}
+void LegacyEngineUtilityShim::TradeVisuals_UpdateRouteDirection(int iRoute, bool bForwards) { events()->TradeRouteOverlaySetDirection(iRoute, bForwards); }
+void LegacyEngineUtilityShim::TradeVisuals_DestroyRoute(int iRoute, int iPlayer) { events()->TradeRouteOverlayRemove(iRoute, iPlayer); }
+void LegacyEngineUtilityShim::TradeVisuals_ActivatePopupRoute(int iRoute) { events()->TradeRouteOverlayHighlight(iRoute); }
+void LegacyEngineUtilityShim::TradeVisuals_DeactivatePopupRoute() { events()->TradeRouteOverlayClearHighlight(); }
+
+// Gameplay events: players, teams, the game
+void LegacyEngineUtilityShim::GameplayEraChanged(PlayerTypes playerID, EraTypes newEra) { events()->EraChanged(playerID, newEra); }
+void LegacyEngineUtilityShim::GameplayTechAcquired(TeamTypes eTeam, TechTypes eTech) { events()->TechAcquired(eTeam, eTech); }
+void LegacyEngineUtilityShim::GameplayMetTeam(TeamTypes eMyTeam, TeamTypes eTheirTeam) { events()->MetTeam(eMyTeam, eTheirTeam); }
+void LegacyEngineUtilityShim::GameplayWarStateChanged(TeamTypes eTeam1, TeamTypes eTeam2, bool bWar) { events()->WarStateChanged(eTeam1, eTeam2, bWar); }
+void LegacyEngineUtilityShim::GameplayGoldenAgeStarted() { events()->GoldenAgeStarted(); }
+void LegacyEngineUtilityShim::GameplayGoldenAgeEnded() { events()->GoldenAgeEnded(); }
+void LegacyEngineUtilityShim::GameplayTurnChanged(int iNewTurn) { events()->TurnChanged(iNewTurn); }
+void LegacyEngineUtilityShim::GameplayActivePlayerChanged(PlayerTypes eNewPlayer) { events()->ActivePlayerChanged(eNewPlayer); }
+
+// Achievements
+void LegacyEngineUtilityShim::UnlockAchievement(EAchievement eAchievement) { achievements()->unlockAchievement(eAchievement); }
+bool LegacyEngineUtilityShim::IsAchievementUnlocked(EAchievement eAchievement) { return achievements()->isAchievementUnlocked(eAchievement); }
+bool LegacyEngineUtilityShim::GetSteamStat(ESteamStat eStat, int32* pStat) { return achievements()->getSteamStat(eStat, pStat); }
+bool LegacyEngineUtilityShim::SetSteamStat(ESteamStat eStat, int32 nStat) { return achievements()->setSteamStat(eStat, nStat); }
+bool LegacyEngineUtilityShim::IncrementSteamStat(ESteamStat eStat) { return achievements()->incrementSteamStat(eStat); }
+bool LegacyEngineUtilityShim::IncrementSteamStatAndUnlock(ESteamStat eStat, int nThreshold, EAchievement eAchievement)
+{
+	return achievements()->incrementSteamStatAndUnlock(eStat, nThreshold, eAchievement);
+}
+bool LegacyEngineUtilityShim::RecordVictoryInformation(int score) { return achievements()->recordVictoryInformation(score); }
+bool LegacyEngineUtilityShim::RecordLeaderboardScore(int score) { return achievements()->recordLeaderboardScore(score); }
+
+// Engine
+bool LegacyEngineUtilityShim::IsDLCValid(const GUID& kID)
+{
+	const int32 package = ContentPackages::fromGUID(kID);
+	return package >= 0 && gEngine->isDLCValid(package);
+}
+bool LegacyEngineUtilityShim::ShouldValidateGameDatabase() { return gEngine->shouldValidateGameDatabase(); }
+bool LegacyEngineUtilityShim::GetEvaluatedMapScriptPath(const char* szPath, char* szEvaluatedPath, unsigned int szEvaluatedPathSize)
+{
+	return gEngine->getEvaluatedMapScriptPath(szPath, Array<char>::make(szEvaluatedPath, szEvaluatedPathSize));
+}
+bool LegacyEngineUtilityShim::getPlayerOption(PlayerOptionTypes ePlayerOption) { return gEngine->getPlayerOption(ePlayerOption); }
+bool LegacyEngineUtilityShim::GetDone() { return gEngine->getDone(); }
+bool LegacyEngineUtilityShim::TunerEverConnected() { return gEngine->tunerEverConnected(); }
+
+// TEMP: straight to the exe
+void LegacyEngineUtilityShim::netMessageDebugLog(const std::string& logMessage)
+{
+	LogText("net_message_debug.log", logMessage.c_str(), LOG_TIMESTAMP);
+}
+
+//======================================================================================================================
+// LegacyUserInterfaceShim
+
+// Dirty bits
+void LegacyUserInterfaceShim::setDirty(InterfaceDirtyBits eDirtyItem, bool bNewValue) { ui()->setDirty(eDirtyItem, bNewValue); }
+void LegacyUserInterfaceShim::makeInterfaceDirty() { ui()->makeInterfaceDirty(); }
+void LegacyUserInterfaceShim::makeSelectionListDirty() { ui()->makeSelectionListDirty(); }
+void LegacyUserInterfaceShim::PublishEndTurnDirty() { ui()->publishEndTurnDirty(); }
+
+// Messages
+uint LegacyUserInterfaceShim::AddMessage(uint uiParentEvent, PlayerTypes ePlayer, bool bForce, int iLength, const char* strString, LPCTSTR pszSound, InterfaceMessageTypes eType, LPCSTR pszIcon, ColorTypes eFlashColor, int iFlashX, int iFlashY, bool bShowOffScreenArrows, bool bShowOnScreenArrows)
+{
+	return ui()->addMessage(uiParentEvent, ePlayer, bForce, iLength, strString, pszSound, eType, pszIcon, eFlashColor, iFlashX, iFlashY, bShowOffScreenArrows, bShowOnScreenArrows);
+}
+uint LegacyUserInterfaceShim::AddUnitMessage(uint uiParentEvent, const IDInfo& unitID, PlayerTypes ePlayer, bool bForce, int iLength, const char* szString, LPCTSTR pszSound, InterfaceMessageTypes eType, LPCSTR pszIcon, ColorTypes eFlashColor, int iFlashX, int iFlashY, bool bShowOffScreenArrows, bool bShowOnScreenArrows)
+{
+	return ui()->addUnitMessage(uiParentEvent, ObjectHandles::handle(unitOf(unitID)), ePlayer, bForce, iLength, szString, pszSound, eType, pszIcon, eFlashColor, iFlashX, iFlashY, bShowOffScreenArrows, bShowOnScreenArrows);
+}
+uint LegacyUserInterfaceShim::AddPlotMessage(uint uiParentEvent, int iPlotID, PlayerTypes ePlayer, bool bForce, int iLength, const char* szString, LPCTSTR pszSound, InterfaceMessageTypes eType, LPCSTR pszIcon, ColorTypes eFlashColor, int iFlashX, int iFlashY, bool bShowOffScreenArrows, bool bShowOnScreenArrows)
+{
+	return ui()->addPlotMessage(uiParentEvent, iPlotID, ePlayer, bForce, iLength, szString, pszSound, eType, pszIcon, eFlashColor, iFlashX, iFlashY, bShowOffScreenArrows, bShowOnScreenArrows);
+}
+uint LegacyUserInterfaceShim::AddCityMessage(uint uiParentEvent, const IDInfo& cityID, PlayerTypes ePlayer, bool bForce, int iLength, const char* szString, LPCTSTR pszSound, InterfaceMessageTypes eType, LPCSTR pszIcon, ColorTypes eFlashColor, int iFlashX, int iFlashY, bool bShowOffScreenArrows, bool bShowOnScreenArrows)
+{
+	return ui()->addCityMessage(uiParentEvent, ObjectHandles::handle(cityOf(cityID)), ePlayer, bForce, iLength, szString, pszSound, eType, pszIcon, eFlashColor, iFlashX, iFlashY, bShowOffScreenArrows, bShowOnScreenArrows);
+}
+void LegacyUserInterfaceShim::clearEventMessages() { ui()->clearEventMessages(); }
+void LegacyUserInterfaceShim::AddPopupText(int x, int y, const char* szText, float fDelay) { ui()->addPopupText(x, y, szText, fDelay); }
+
+// Popups
+void LegacyUserInterfaceShim::AddPopup(const CvPopupInfo& kPopup)
+{
+	PopupInfo popup;
+	popup.type = kPopup.eButtonPopupType;
+	popup.data1 = kPopup.iData1;
+	popup.data2 = kPopup.iData2;
+	popup.data3 = kPopup.iData3;
+	popup.flags = kPopup.iFlags;
+	popup.option1 = kPopup.bOption1;
+	popup.option2 = kPopup.bOption2;
+	popup.text = kPopup.szText[0] ? kPopup.szText : NULL;
+	ui()->addPopup(popup);
+}
+void LegacyUserInterfaceShim::AddPopup(int iPopupType, int iIntArraySize, const int* pIntArray, int iBoolArraySize, const bool* pBoolArray)
+{
+	ui()->addPopupData(iPopupType,
+		ConstArray<int32>::make(iIntArraySize > 0 ? pIntArray : NULL, iIntArraySize > 0 ? iIntArraySize : 0),
+		ConstArray<bool>::make(iBoolArraySize > 0 ? pBoolArray : NULL, iBoolArraySize > 0 ? iBoolArraySize : 0));
+}
+
+// Notifications
+void LegacyUserInterfaceShim::AddNotification(int iID, NotificationTypes type, const char* cTooltip, const char* cSummary, int iGameData, int iExtraGameData, PlayerTypes ePlayer, int iX, int iY)
+{
+	ui()->addNotification(iID, type, cTooltip, cSummary, iGameData, iExtraGameData, ePlayer, iX, iY);
+}
+void LegacyUserInterfaceShim::RemoveNotification(int iID, PlayerTypes ePlayer) { ui()->removeNotification(iID, ePlayer); }
+void LegacyUserInterfaceShim::ActivateNotification(int iID, NotificationTypes type, const char* cString, int iX, int iY, int iGameIndex, int iExtraGameDataValue, PlayerTypes ePlayer)
+{
+	ui()->activateNotification(iID, type, cString, iX, iY, iGameIndex, iExtraGameDataValue, ePlayer);
+}
+
+// Camera and map display
+void LegacyUserInterfaceShim::lookAtSelectionPlot(bool bRelease) { ui()->lookAtSelectionPlot(bRelease); }
+void LegacyUserInterfaceShim::toggleYieldVisibleMode() { ui()->toggleYieldVisibleMode(); }
+void LegacyUserInterfaceShim::toggleResourceVisibleMode() { ui()->toggleResourceVisibleMode(); }
+void LegacyUserInterfaceShim::ToggleStrategicView() { ui()->toggleStrategicView(); }
+
+// Unit selection
+void LegacyUserInterfaceShim::ClearSelectionList() { ui()->clearSelectionList(); }
+bool LegacyUserInterfaceShim::DoAutoUnitCycle() { return ui()->doAutoUnitCycle(); }
+void LegacyUserInterfaceShim::setNoSelectionListCycle(bool bValue) { ui()->setNoSelectionListCycle(bValue); }
+void LegacyUserInterfaceShim::setCycleSelectionCounter(int iNewValue) { ui()->setCycleSelectionCounter(iNewValue); }
+void LegacyUserInterfaceShim::changeCycleSelectionCounter(int iChange) { ui()->changeCycleSelectionCounter(iChange); }
+void LegacyUserInterfaceShim::SetSelectedUnitRevealingNewPlots(bool bValue) { ui()->setSelectedUnitRevealingNewPlots(bValue); }
+
+// City selection
+void LegacyUserInterfaceShim::selectLookAtCity(bool bAdd) { ui()->selectLookAtCity(bAdd); }
+void LegacyUserInterfaceShim::clearSelectedCities() { ui()->clearSelectedCities(); }
+
+// Turn and end turn
+void LegacyUserInterfaceShim::PublishActivePlayerTurnStart() { ui()->publishActivePlayerTurnStart(); }
+void LegacyUserInterfaceShim::PublishActivePlayerTurnEnd() { ui()->publishActivePlayerTurnEnd(); }
+void LegacyUserInterfaceShim::PublishRemotePlayerTurnStart() { ui()->publishRemotePlayerTurnStart(); }
+void LegacyUserInterfaceShim::PublishPlayerTurnStatus(TurnStatus::Type eStatus, PlayerTypes ePlayer, const char* pszTag)
+{
+	ui()->publishPlayerTurnStatus(eStatus, ePlayer, pszTag);
+}
+void LegacyUserInterfaceShim::doTurn() { ui()->doTurn(); }
+void LegacyUserInterfaceShim::setCanEndTurn(bool bNewValue) { ui()->setCanEndTurn(bNewValue); }
+void LegacyUserInterfaceShim::UpdateEndTurn() { ui()->updateEndTurn(); }
+void LegacyUserInterfaceShim::SetEndTurnBlockingChanged(EndTurnBlockingTypes ePrevBlockingType, EndTurnBlockingTypes eNewBlockingType)
+{
+	ui()->setEndTurnBlockingChanged(ePrevBlockingType, eNewBlockingType);
+}
+void LegacyUserInterfaceShim::updateEndTurnTimer(float percentComplete) { ui()->updateEndTurnTimer(percentComplete); }
+void LegacyUserInterfaceShim::setEndTurnCounter(int iNewValue) { ui()->setEndTurnCounter(iNewValue); }
+void LegacyUserInterfaceShim::changeEndTurnCounter(int iChange) { ui()->changeEndTurnCounter(iChange); }
+
+// Screens and modes
+void LegacyUserInterfaceShim::setInterfaceMode(InterfaceModeTypes eNewValue) { ui()->setInterfaceMode(eNewValue); }
+void LegacyUserInterfaceShim::OpenPlayerDealScreen(PlayerTypes ePlayer) { ui()->openPlayerDealScreen(ePlayer); }
+void LegacyUserInterfaceShim::OpenEndGameMenu() { ui()->openEndGameMenu(); }
+void LegacyUserInterfaceShim::exitingToMainMenu(const char* szLoadFile) { ui()->exitingToMainMenu(szLoadFile); }
+
+// Diplomacy screen
+void LegacyUserInterfaceShim::SetAIRequestingConcessions(bool bValue) { ui()->setAIRequestingConcessions(bValue); }
+void LegacyUserInterfaceShim::SetHumanMakingDemand(bool bValue) { ui()->setHumanMakingDemand(bValue); }
+void LegacyUserInterfaceShim::SetOfferTradeRepeatCount(int iValue) { ui()->setOfferTradeRepeatCount(iValue); }
+void LegacyUserInterfaceShim::ChangeOfferTradeRepeatCount(int iChange) { ui()->changeOfferTradeRepeatCount(iChange); }
+void LegacyUserInterfaceShim::SetForceDiscussionModeQuitOnBack(bool bValue) { ui()->setForceDiscussionModeQuitOnBack(bValue); }
+void LegacyUserInterfaceShim::SetDealInTransit(bool bValue) { ui()->setDealInTransit(bValue); }
+
+// Other flags
+void LegacyUserInterfaceShim::setCombatFocus(bool bNewValue) { ui()->setCombatFocus(bNewValue); }
+void LegacyUserInterfaceShim::setHasMovedUnit(bool bNewValue) { ui()->setHasMovedUnit(bNewValue); }
+void LegacyUserInterfaceShim::SetDontShowPopups(bool bValue) { ui()->setDontShowPopups(bValue); }
+void LegacyUserInterfaceShim::SetPolicyNotificationSeen(bool bValue) { ui()->setPolicyNotificationSeen(bValue); }
+
+// State: selection
+bool LegacyUserInterfaceShim::IsUnitSelected(PlayerTypes playerID, int unitID)
+{
+	CvUnit* pUnit = unitOf(IDInfo(playerID, unitID));
+	return pUnit && ui()->isUnitSelected(*pUnit);
+}
+int LegacyUserInterfaceShim::GetLengthSelectionList() { return ui()->getLengthSelectionList(); }
+bool LegacyUserInterfaceShim::IsSelectedUnitRevealingNewPlots() { return ui()->isSelectedUnitRevealingNewPlots(); }
+bool LegacyUserInterfaceShim::isCitySelection() { return ui()->isCitySelection(); }
+
+// State: popups and diplomacy
+bool LegacyUserInterfaceShim::IsPopupQueueEmpty() { return ui()->isPopupQueueEmpty(); }
+bool LegacyUserInterfaceShim::IsModalStackEmpty() { return ui()->isModalStackEmpty(); }
+bool LegacyUserInterfaceShim::isDiploActive() { return ui()->isDiploActive(); }
+bool LegacyUserInterfaceShim::isDiploOrPopupWaiting() { return ui()->isDiploOrPopupWaiting(); }
+bool LegacyUserInterfaceShim::IsOptionNoRewardPopups() { return ui()->isOptionNoRewardPopups(); }
+bool LegacyUserInterfaceShim::IsPolicyNotificationSeen() { return ui()->isPolicyNotificationSeen(); }
+int LegacyUserInterfaceShim::GetStartDiploRepeatCount() { return ui()->getStartDiploRepeatCount(); }
+int LegacyUserInterfaceShim::GetOfferTradeRepeatCount() { return ui()->getOfferTradeRepeatCount(); }
+
+// State: screens, modes, turn, settings
+bool LegacyUserInterfaceShim::isCityScreenUp() { return ui()->isCityScreenUp(); }
+bool LegacyUserInterfaceShim::isFocused() { return ui()->isFocused(); }
+bool LegacyUserInterfaceShim::isFocusedWidget() { return ui()->isFocusedWidget(); }
+bool LegacyUserInterfaceShim::CanDoInterfaceMode(InterfaceModeTypes eInterfaceMode, bool bTestVisible) { return ui()->canDoInterfaceMode(eInterfaceMode, bTestVisible); }
+int LegacyUserInterfaceShim::GetInterfaceModeValue() { return ui()->getInterfaceModeValue(); }
+bool LegacyUserInterfaceShim::isHasMovedUnit() { return ui()->isHasMovedUnit(); }
+bool LegacyUserInterfaceShim::canEndTurn() { return ui()->canEndTurn(); }
+int LegacyUserInterfaceShim::getEndTurnCounter() { return ui()->getEndTurnCounter(); }
+bool LegacyUserInterfaceShim::waitingForRemotePlayers() { return ui()->waitingForRemotePlayers(); }
+bool LegacyUserInterfaceShim::IsSPAutoEndTurnEnabled() { return ui()->isSPAutoEndTurnEnabled(); }
+bool LegacyUserInterfaceShim::IsMPAutoEndTurnEnabled() { return ui()->isMPAutoEndTurnEnabled(); }
+bool LegacyUserInterfaceShim::IsLoadedGame() { return session()->isLoadedGame(); }
+
+//======================================================================================================================
+
+LegacyEngineUtilityShim* legacyEngineUtilityShim()
+{
+	static LegacyEngineUtilityShim s_shim;
+	return getEngine() ? &s_shim : NULL;
+}
+
+LegacyUserInterfaceShim* legacyUserInterfaceShim()
+{
+	static LegacyUserInterfaceShim s_shim;
+	IEngineUserInterface* pUI = getEngineUserInterface();
+	return pUI && pUI->isPresent() ? &s_shim : NULL;
+}

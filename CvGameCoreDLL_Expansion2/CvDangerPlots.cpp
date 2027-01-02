@@ -9,13 +9,10 @@
 #include "CvDangerPlots.h"
 #include "CvGameCoreUtils.h"
 #include "CvAStar.h"
-#include "CvEnumSerialization.h"
 #include "CvDiplomacyAI.h"
 #include "CvMilitaryAI.h"
 #include "CvMinorCivAI.h"
 
-// must be included after all other headers
-#include "LintFree.h"
 #ifdef _MSC_VER
 #pragma warning ( disable : 4505 ) // unreferenced local function has been removed.. needed by REMARK below
 #endif//_MSC_VER

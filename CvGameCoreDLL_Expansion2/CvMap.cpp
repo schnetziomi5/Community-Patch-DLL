@@ -24,14 +24,10 @@
 #include "CvInfos.h"
 #include "CvInfosSerializationHelper.h"
 #include "CvEnumMapSerialization.h"
-#include "Exe/CvExe.h"
 // for GUIDs
 typedef struct tagMSG* LPMSG;
 #include <objbase.h>
 #include <sstream>
-
-// must be included after all other headers
-#include "LintFree.h"
 
 namespace
 {
@@ -44,14 +40,14 @@ bool g_bInGameUiLoaded = false;
 
 bool ReadSwapCounter(DWORD& dwSwapCounter)
 {
-	Exe::LocalMachineEventStreamStats kStats;
+	EventStreamStats kStats;
 
-	if (Exe::TryReadLocalMachineEventStreamStats(kStats) != Exe::REASON_OK)
+	if (gBinaryPatches->tryReadEventStreamStats(&kStats) != BinaryPatch::REASON_OK)
 	{
 		return false;
 	}
 
-	dwSwapCounter = kStats.dwSwapCounter;
+	dwSwapCounter = kStats.swapCounter;
 
 	return true;
 }
@@ -66,8 +62,8 @@ void SendChatLines(const CvString& strText)
 	while (true)
 	{
 		const std::string::size_type uiEnd = strText.find(strNewline, uiStart);
-		GC.getDLLIFace()->sendChat(
-			CvString(strText.substr(uiStart, uiEnd - uiStart)),
+		gNetwork->sendChat(
+			strText.substr(uiStart, uiEnd - uiStart).c_str(),
 			CHATTARGET_ALL,
 			NO_PLAYER
 		);
@@ -88,38 +84,38 @@ void WarnIfEventStreamFull()
 	static bool s_bNearFullReported = false;
 	static bool s_bOverflowReported = false;
 
-	Exe::LocalMachineEventStreamStats kStats;
+	EventStreamStats kStats;
 
 	if (
 		!g_bInGameUiLoaded
 		|| s_bOverflowReported
-		|| Exe::TryReadLocalMachineEventStreamStats(kStats) != Exe::REASON_OK
-		|| kStats.dwBufferCapacity < 100
+		|| gBinaryPatches->tryReadEventStreamStats(&kStats) != BinaryPatch::REASON_OK
+		|| kStats.bufferCapacity < 100
 	)
 	{
 		return;
 	}
 
 	const DWORD dwPeak = std::max(
-		kStats.dwMaxPublishedSize,
-		std::max(kStats.adwPublishedSize[0], kStats.adwPublishedSize[1])
+		kStats.maxPublishedSize,
+		std::max(kStats.publishedSize[0], kStats.publishedSize[1])
 	);
 
-	if (dwPeak > kStats.dwBufferCapacity)
+	if (dwPeak > kStats.bufferCapacity)
 	{
 		s_bOverflowReported = true;
 		SendChatLines(
 			GetLocalizedText(
 				"TXT_KEY_VP_EVENT_STREAM_OVERFLOW",
 				static_cast<int>(dwPeak / 1024),
-				static_cast<int>(kStats.dwBufferCapacity / 1024)
+				static_cast<int>(kStats.bufferCapacity / 1024)
 			)
 		);
 
 		return;
 	}
 
-	const DWORD dwPercent = dwPeak / (kStats.dwBufferCapacity / 100);
+	const DWORD dwPercent = dwPeak / (kStats.bufferCapacity / 100);
 
 	if (!s_bNearFullReported && dwPercent >= STREAM_WARNING_PERCENT)
 	{
@@ -329,7 +325,7 @@ bool ContinueDeferredLayout()
 		return g_bLoadScreenLayout;
 	}
 
-	if (gDLL->IsGameCoreThread())
+	if (Threading::isUpdateThread())
 	{
 		return true;
 	}
@@ -343,7 +339,7 @@ bool ContinueDeferredLayout()
 		return false;
 	}
 
-	if (gDLL->IsGameCoreExecuting() || !LastBatchDispatched())
+	if (Threading::isBusy() || !LastBatchDispatched())
 	{
 		return true;
 	}
@@ -1074,7 +1070,7 @@ void CvMap::InitPlots()
 }
 
 //	--------------------------------------------------------------------------------
-void CvMap::init(CvMapInitData* pInitInfo/*=NULL*/)
+void CvMap::init(MapInitData* pInitInfo/*=NULL*/)
 {
 	CvString strMemState = CvString::format("CvMap::init begin - world size=%s, climate=%s, sealevel=%s",
 	                                        getWorldInfo().GetDescription(),
@@ -1212,7 +1208,7 @@ void CvMap::uninit()
 //	--------------------------------------------------------------------------------
 // FUNCTION: reset()
 // Initializes data members that are serialized.
-void CvMap::reset(CvMapInitData* pInitInfo)
+void CvMap::reset(MapInitData* pInitInfo)
 {
 	//--------------------------------
 	// Uninit class
@@ -2245,7 +2241,7 @@ void CvMap::Serialize(Map& map, Visitor& visitor)
 //
 void CvMap::Read(FDataStream& kStream)
 {
-	CvMapInitData defaultMapData;
+	MapInitData defaultMapData;
 
 	// Init data before load
 	reset(&defaultMapData);
@@ -2260,7 +2256,7 @@ void CvMap::Read(FDataStream& kStream)
 	gDLL->DoMapSetup(numPlots());
 
 	if (MOD_EVENTS_TERRAFORMING)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingMap, TERRAFORMINGEVENT_LOAD, 1);
+		ScriptingEvents.TerraformingMap.Hook(TERRAFORMINGEVENT_LOAD, 1);
 }
 
 //	--------------------------------------------------------------------------------
@@ -2280,7 +2276,7 @@ void CvMap::Write(FDataStream& kStream) const
 //
 void CvMap::rebuild(int iGridW, int iGridH, int iTopLatitude, int iBottomLatitude, bool bWrapX, bool bWrapY, WorldSizeTypes eWorldSize, ClimateTypes eClimate, SeaLevelTypes eSeaLevel)
 {
-	CvMapInitData initData(iGridW, iGridH, iTopLatitude, iBottomLatitude, bWrapX, bWrapY);
+	MapInitData initData(iGridW, iGridH, iTopLatitude, iBottomLatitude, bWrapX, bWrapY);
 
 	// Set init core data
 	CvPreGame::setWorldSize(eWorldSize, true);

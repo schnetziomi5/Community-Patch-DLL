@@ -6,13 +6,9 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
-#include "CvGameCoreDLLUtil.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvInfosSerializationHelper.h"
 #include "CvBarbarians.h"
-
-#include "LintFree.h"
 
 //======================================================================================================
 //					CvBeliefEntry
@@ -5033,7 +5029,7 @@ bool CvBeliefHelpers::ConvertBarbarianUnit(const CvUnit *pByUnit, CvUnit* pUnit)
 	CvPlayer* pPlayer = &GET_PLAYER(pByUnit->getOwner());
 
 	if (MOD_EVENTS_UNIT_CAPTURE)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_UnitCaptured, pPlayer->GetID(), pByUnit->GetID(), pUnit->getOwner(), pUnit->GetID(), false, 4);
+		ScriptingEvents.UnitCaptured.Hook(pPlayer->GetID(), pByUnit->GetID(), pUnit->getOwner(), pUnit, false, 4);
 
 	// Convert the barbarian into our unit
 	pNewUnit = pPlayer->initUnit(pUnit->getUnitType(), pUnit->getX(), pUnit->getY(), pUnit->AI_getUnitAIType(), REASON_CONVERT, true /*bNoMove*/, false);

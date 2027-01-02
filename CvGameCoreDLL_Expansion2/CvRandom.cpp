@@ -9,11 +9,6 @@
 #include "CvGameCoreDLLPCH.h"
 #include "CvRandom.h"
 #include "CvGlobals.h"
-#include "FCallStack.h"
-#include "FStlContainerSerialization.h"
-
-// include this after all other headers!
-#include "LintFree.h"
 
 #define RANDOM_A      (1103515245)
 #define RANDOM_C      (12345)
@@ -94,7 +89,7 @@ void CvRandom::reset(unsigned long long ullSeed)
 unsigned long CvRandom::get(unsigned long ulNum, const char* pszLog)
 {
 	// Thread safety check
-	if (!gDLL->IsGameCoreThread() && gDLL->IsGameCoreExecuting() && m_bSynchronous)
+	if (!Threading::isUpdateThread() && Threading::isBusy() && m_bSynchronous)
 	{
 		OutputDebugString("Warning: GUI is accessing the synchronous random number generator while the game core is running.");
 		ASSERT(false && "Invalid thread access to synchronous RNG");
@@ -121,7 +116,7 @@ unsigned long CvRandom::get(unsigned long ulNum, const char* pszLog)
 				if (pLog)
 				{
 					char szOut[1024] = { 0 };
-					sprintf_s(szOut, "%s, %d, max %lu, res %lu, seed %I64u, cc %lu, rc %lu, %s, %s\n", m_name.c_str(), kGame.getGameTurn(),
+					sprintf_s(szOut, "%s, %d, max %lu, res %lu, seed %llu, cc %lu, rc %lu, %s, %s\n", m_name.c_str(), kGame.getGameTurn(),
 						ulNum, ul, ullNewSeed, m_ulCallCount, m_ulResetCount, m_bSynchronous ? "sync" : "async", (pszLog != NULL) ? pszLog : "Unknown");
 					pLog->Msg(szOut);
 
@@ -154,7 +149,7 @@ void CvRandom::reseed(unsigned long long ullNewValue)
 	{
 		FILogFile* pLog = LOGFILEMGR.GetLog("RandCalls.csv", FILogFile::kDontTimeStamp);
 		char szOut[1024] = { 0 };
-		sprintf_s(szOut, "%s reseeding: old seed seed %I64u, new seed %I64u, reseed count %lu, call count %lu\n",
+		sprintf_s(szOut, "%s reseeding: old seed seed %llu, new seed %llu, reseed count %lu, call count %lu\n",
 			m_name.c_str(), m_ullRandomSeed, ullNewValue, m_ulResetCount, m_ulCallCount);
 		pLog->Msg(szOut);
 	}
@@ -223,4 +218,11 @@ void CvRandom::CopyFrom(const CvRandom& rhs)
 	m_ulResetCount = rhs.m_ulResetCount;
 	m_bSynchronous = rhs.m_bSynchronous;
 	m_name = rhs.m_name + "(Copy)";
+}
+
+void CvRandom::setState(unsigned long long ullSeed, unsigned long ulCallCount, unsigned long ulResetCount)
+{
+	m_ullRandomSeed = ullSeed;
+	m_ulCallCount = ulCallCount;
+	m_ulResetCount = ulResetCount;
 }

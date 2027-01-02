@@ -59,9 +59,12 @@ MODS = {
     "(5) Modpack Maker for VP": "Modpack Maker.civ5proj",
 }
 
+# What the exe loads, and the gamecore which that DLL loads from its own folder
+DLLS = ("CvGameCore_Expansion2", "vpcore32")
+
 # Files to update
 CUSTOM_MODS_H = PROJECT_DIR / "CvGameCoreDLL_Expansion2" / "CustomMods.h"
-CUSTOM_MODS_GLOBAL_H = PROJECT_DIR / "CvGameCoreDLLUtil" / "include" / "CustomModsGlobal.h"
+VP_CONSTANTS_H = PROJECT_DIR / "GameCoreInterface" / "!VPConstants.h"
 VP_SETUP_ISS = PROJECT_DIR / "VPSetupData.iss"
 BUG_REPORT_YML = PROJECT_DIR / ".github" / "ISSUE_TEMPLATE" / "bug_report_v5.yml"
 BUILD_DIR = PROJECT_DIR / "Build"
@@ -400,8 +403,8 @@ def create_release_commit_and_tag(version: str):
 # =============================================================================
 
 def enable_43_civ_build():
-    """Uncomment the 43 Civ define in CustomModsGlobal.h."""
-    with open(CUSTOM_MODS_GLOBAL_H, 'r', encoding='utf-8') as f:
+    """Uncomment the 43 Civ define in !VPConstants.h."""
+    with open(VP_CONSTANTS_H, 'r', encoding='utf-8') as f:
         content = f.read()
 
     # Uncomment the 43 civ line
@@ -410,15 +413,15 @@ def enable_43_civ_build():
         '#define MOD_GLOBAL_MAX_MAJOR_CIVS (43)'
     )
 
-    with open(CUSTOM_MODS_GLOBAL_H, 'w', encoding='utf-8') as f:
+    with open(VP_CONSTANTS_H, 'w', encoding='utf-8') as f:
         f.write(content)
 
-    print("  Enabled 43 Civ build in CustomModsGlobal.h")
+    print("  Enabled 43 Civ build in !VPConstants.h")
 
 
 def disable_43_civ_build():
-    """Re-comment the 43 Civ define in CustomModsGlobal.h."""
-    with open(CUSTOM_MODS_GLOBAL_H, 'r', encoding='utf-8') as f:
+    """Re-comment the 43 Civ define in !VPConstants.h."""
+    with open(VP_CONSTANTS_H, 'r', encoding='utf-8') as f:
         content = f.read()
 
     # Re-comment the 43 civ line (only if it's not already commented)
@@ -429,10 +432,10 @@ def disable_43_civ_build():
         flags=re.MULTILINE
     )
 
-    with open(CUSTOM_MODS_GLOBAL_H, 'w', encoding='utf-8') as f:
+    with open(VP_CONSTANTS_H, 'w', encoding='utf-8') as f:
         f.write(content)
 
-    print("  Disabled 43 Civ build in CustomModsGlobal.h")
+    print("  Disabled 43 Civ build in !VPConstants.h")
 
 
 def build_dll(config: str) -> bool:
@@ -458,44 +461,29 @@ def build_dll(config: str) -> bool:
     return True
 
 
-def copy_dll_and_pdb(config: str, destination: Path):
-    """Copy the built DLL and PDB to the destination folder."""
+def copy_build_file(name: str, config_dir: str, destination: Path):
+    """Copy one file of the build. The two DLLs only work together, so a missing file ends the release."""
+    source = PROJECT_DIR / "clang-output" / config_dir / name
+    if not source.exists():
+        raise RuntimeError(f"Build output not found: {source}")
+    shutil.copy2(source, destination / name)
+    print(f"  Copied {name} to: {destination}")
+
+
+def copy_dlls_and_pdbs(config: str, destination: Path):
+    """Copy the built DLLs and PDBs to the destination folder."""
     config_dir = "Release" if config == "release" else "Debug"
-    output_dir = PROJECT_DIR / "clang-output" / config_dir
-
-    dll_path = output_dir / "CvGameCore_Expansion2.dll"
-    pdb_path = output_dir / "CvGameCore_Expansion2.pdb"
-
     destination.mkdir(parents=True, exist_ok=True)
-
-    if dll_path.exists():
-        shutil.copy2(dll_path, destination / "CvGameCore_Expansion2.dll")
-        print(f"  Copied DLL to: {destination}")
-    else:
-        print(f"  WARNING: DLL not found at {dll_path}")
-
-    if pdb_path.exists():
-        shutil.copy2(pdb_path, destination / "CvGameCore_Expansion2.pdb")
-        print(f"  Copied PDB to: {destination}")
-    else:
-        print(f"  WARNING: PDB not found at {pdb_path}")
+    for dll in DLLS:
+        copy_build_file(f"{dll}.dll", config_dir, destination)
+        copy_build_file(f"{dll}.pdb", config_dir, destination)
 
 
-def copy_release_dll_to_mod(is_43_civ: bool = False):
-    """Copy the release DLL to the appropriate mod folder."""
-    output_dir = PROJECT_DIR / "clang-output" / "Release"
-    dll_path = output_dir / "CvGameCore_Expansion2.dll"
-
-    if is_43_civ:
-        destination = PROJECT_DIR / "(3b) 43 Civs Community Patch" / "CvGameCore_Expansion2.dll"
-    else:
-        destination = PROJECT_DIR / "(1) Community Patch" / "CvGameCore_Expansion2.dll"
-
-    if dll_path.exists():
-        shutil.copy2(dll_path, destination)
-        print(f"  Copied release DLL to: {destination}")
-    else:
-        print(f"  WARNING: Release DLL not found at {dll_path}")
+def copy_release_dlls_to_mod(is_43_civ: bool = False):
+    """Copy the release DLLs to the appropriate mod folder."""
+    mod_folder = "(3b) 43 Civs Community Patch" if is_43_civ else "(1) Community Patch"
+    for dll in DLLS:
+        copy_build_file(f"{dll}.dll", "Release", PROJECT_DIR / mod_folder)
 
 
 def cleanup_build_folders():
@@ -557,8 +545,8 @@ def generate_modinfo_for_mod(mod_folder: str, civ5proj_name: str) -> Tuple[Optio
 
     # Generate XML content
     xml_content, missing_files = generate_modinfo_xml(data, mod_dir)
-    for f in missing_files:
-        print(f"    WARNING: File not found: {f}")
+    if missing_files:
+        raise RuntimeError(f"Files listed in {civ5proj_name} not found: {', '.join(missing_files)}")
 
     # Write to file with UTF-8 BOM
     with open(modinfo_path, 'w', encoding='utf-8-sig', newline='\n') as f:
@@ -858,13 +846,13 @@ def main():
         print("  Building Release configuration...")
         if not build_dll('release'):
             raise RuntimeError("Release build failed")
-        copy_release_dll_to_mod(is_43_civ=False)
-        copy_dll_and_pdb('release', standard_folder / "Release")
+        copy_release_dlls_to_mod(is_43_civ=False)
+        copy_dlls_and_pdbs('release', standard_folder / "Release")
 
         print("\n  Building Debug configuration...")
         if not build_dll('debug'):
             raise RuntimeError("Debug build failed")
-        copy_dll_and_pdb('debug', standard_folder / "Debug")
+        copy_dlls_and_pdbs('debug', standard_folder / "Debug")
 
         print("\n  Cleaning up build folders...")
         cleanup_build_folders()
@@ -878,13 +866,13 @@ def main():
         print("  Building Release configuration (43 Civ)...")
         if not build_dll('release'):
             raise RuntimeError("43 Civ Release build failed")
-        copy_release_dll_to_mod(is_43_civ=True)
-        copy_dll_and_pdb('release', civ43_folder / "Release")
+        copy_release_dlls_to_mod(is_43_civ=True)
+        copy_dlls_and_pdbs('release', civ43_folder / "Release")
 
         print("\n  Building Debug configuration (43 Civ)...")
         if not build_dll('debug'):
             raise RuntimeError("43 Civ Debug build failed")
-        copy_dll_and_pdb('debug', civ43_folder / "Debug")
+        copy_dlls_and_pdbs('debug', civ43_folder / "Debug")
 
         disable_43_civ_build()
 

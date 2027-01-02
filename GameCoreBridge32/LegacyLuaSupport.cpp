@@ -1,0 +1,331 @@
+/*	-------------------------------------------------------------------------------------------------------
+	© 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
+	Sid Meier's Civilization V, Civ, Civilization, 2K Games, Firaxis Games, Take-Two Interactive Software 
+	and their respective logos are all trademarks of Take-Two interactive Software, Inc.  
+	All other marks and trademarks are the property of their respective owners.  
+	All rights reserved. 
+	------------------------------------------------------------------------------------------------------- */
+//+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+//!	 \file		LegacyLuaSupport.cpp
+//!  \brief     Private implementation of the Gamecore Lua framework.
+//!
+//!		This file includes methods for registering game data w/ Lua.
+//!
+//+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+#include "LegacyPCH.h"
+#include "ICvDLLScriptSystem.h"
+#include "LegacyExe.h"
+#include "LegacyLuaSupport.h"
+#include "LegacyLuaHost.h"
+#include "LegacyCore.h"
+#include "LegacyLogging.h"
+#include "LegacyModpackMaker.h"
+
+#pragma warning(disable:4800 ) //forcing value to bool 'true' or 'false'
+
+using namespace LuaSupport::LuaVp;
+
+// A few small helpers
+static inline void luaEx_quickset(lua_State* L,int table,const char* key,int v) { lua_pushvalue(L,table); lua_pushinteger(L,v); lua_setfield(L,-2,key); lua_pop(L,1); }
+static inline void luaEx_quickset(lua_State* L,int table,const char* key,bool v) { lua_pushvalue(L,table); lua_pushboolean(L,v); lua_setfield(L,-2,key); lua_pop(L,1); }
+static inline void luaEx_quickset(lua_State* L,int table,const char* key,const char* v) { lua_pushvalue(L,table); lua_pushstring(L,v); lua_setfield(L,-2,key); lua_pop(L,1); }
+static inline void luaEx_pushtag(lua_State* L,vp_int32 tag) { lua_pushlightuserdata(L,(void*)(size_t)tag); }
+
+
+//---------------------------//
+// Implement luaVp functions //
+//---------------------------//
+
+namespace LuaSupport { namespace LuaVp {
+
+	namespace {
+		
+		void pushInternalsTable(lua_State* L) { 
+			lua_pushvalue(L, LUA_REGISTRYINDEX);
+			lua_getfield(L,-1,"vpdllinternals");
+			if( !lua_istable(L,-1) ) {
+				lua_pop(L,1);
+				lua_createtable(L,0,0);
+				lua_pushvalue(L,-1);
+				lua_setfield(L,-3,"vpdllinternals");
+				lua_createtable(L,1000,0); // uidtable = newtable(1000,0)
+				lua_rawseti(L,-2,1); // vpdllinternals[1] = uidtable
+			}
+			lua_replace(L,-2);
+			return;
+		}
+		
+		void pushCreateInternalTypeTable(lua_State* L,vp_int32 typeTag,const char* hint) {
+			pushInternalsTable(L);
+			lua_newtable(L);
+			luaEx_pushtag(L,typeTag);
+			lua_pushvalue(L,-2);
+			lua_settable(L,-4);
+			lua_replace(L,-2);
+			if(hint) { luaEx_quickset(L,-1,"__hint",hint); }
+		}
+		
+		void pushInternalTypeTable(lua_State* L,vp_int32 typeTag) {
+			pushInternalsTable(L);
+			luaEx_pushtag(L,typeTag);
+			lua_rawget(L,-2);
+			lua_replace(L,-2);
+		}
+		
+		void pushUIDTable(lua_State* L) {
+			pushInternalsTable(L);
+			lua_rawgeti(L,-1,1);
+			lua_replace(L,-2);
+		}
+	}
+
+	void luaVp_registerMetatable(lua_State* L, vp_int32 typeTag, const char* hint) {
+		// [functable]
+		pushCreateInternalTypeTable(L,typeTag,hint);
+		lua_createtable(L,0,2);
+		lua_pushvalue(L,-3);
+		lua_setfield(L,-2,"__index");
+		lua_pushboolean(L,false);
+		lua_setfield(L,-2,"__metatable");
+		lua_setfield(L,-2,"__meta");
+		lua_pop(L,2);
+	}
+
+	void luaVp_applyMetatable(lua_State* L, int idx, vp_int32 typeTag) {
+		lua_pushvalue(L,idx);
+		pushInternalTypeTable(L,typeTag);
+		lua_getfield(L,-1,"__meta");
+		lua_setmetatable(L,-3);
+		lua_pop(L,2);
+	}
+
+	bool luaVp_hasHint(lua_State* L, vp_int32 typeTag, const char* hint) {
+		const int top = lua_gettop(L);
+		pushInternalTypeTable(L,typeTag);
+		bool ret = false;
+		if( lua_istable(L,-1) ) {
+			lua_getfield(L,-1,"__hint");
+			const char* name = lua_tostring(L,-1);
+			ret = name && strcmp(name,hint)==0;
+		}
+		lua_settop(L,top);
+		return ret;
+	}
+
+	void* luaVp_pushCreateUIDObject(lua_State* L, size_t size, vp_uint32 index, vp_int32 opt_metatable_hint) {
+		pushUIDTable(L);
+		void* ret = lua_newuserdata(L,size);
+		luaVp_applyMetatable(L,-1,opt_metatable_hint);
+		lua_pushvalue(L,-1);
+		lua_rawseti(L,-3,index);
+		lua_replace(L,-2);
+		return ret;
+	}
+
+	void* luaVp_tryPushUIDObject(lua_State* L, vp_uint32 index) {
+		pushUIDTable(L);
+		lua_rawgeti(L,-1,index);
+		if( void* ret = lua_touserdata(L,-1) ) { lua_replace(L,-2); return ret; }
+		lua_pop(L,2);
+		return NULL;
+	}
+
+}}
+
+
+//----------------------------------//
+// Implement Lua::Support functions //
+//----------------------------------//
+namespace LuaSupport {
+
+	// Anyonymous namespace for helper functions 
+	namespace {
+		// Writes the API straight into L's globals while it is registered. Every object's table stays on L's stack
+		// (Object::tableid) until the collection is destroyed, which restores L's stack.
+		struct LuaScriptingCollection : IScriptApiCollector {
+			lua_State* L;
+			IScriptApi* api;
+			int prev_top;
+			LuaScriptingCollection(lua_State* L, IScriptApi* api) : L(L), api(api), prev_top(lua_gettop(L)) {}
+			
+			struct Object : IScriptApiTable, IScriptApiArray {
+				int tableid;
+				lua_State* L;
+				IScriptApi* api;
+				
+				Object(int tableid, lua_State* L, IScriptApi* api) : tableid(tableid), L(L), api(api) {}
+				
+				virtual void addFunction( const char* name, ScriptFunction function, vp_uint32 info ) {
+					LuaSupport::PushFunction(L,api,function,info);
+					lua_setfield(L,tableid,name);
+				}
+				virtual void addFunctionWithAux( const char* name, ScriptFunction function, ScriptFunction aux, vp_uint32 info, vp_uint32 auxInfo ) {
+					LuaSupport::PushFunctionWithAux(L,api,function,info,aux,auxInfo);
+					lua_setfield(L,tableid,name);
+				}
+				virtual void addString( const char* name, const char* val ) { luaEx_quickset(L,tableid,name,val); }
+				virtual void addInteger( const char* name, vp_int32 val ) { luaEx_quickset(L,tableid,name,(int)val); }
+				virtual void addBoolean( const char* name, bool val ) { luaEx_quickset(L,tableid,name,val); }
+				
+				template<class T>
+				void arrset( vp_uint32 row, const char* col, T val ) {
+					lua_rawgeti(L,tableid,row);
+					if(lua_isnil(L,-1))
+					{
+						lua_pop(L,1);
+						lua_createtable(L,0,0);
+						lua_pushvalue(L,-1);
+						lua_rawseti(L,tableid,row);
+					}
+					luaEx_quickset(L,-1,col,val);
+					lua_pop(L,1);
+				}
+				
+				virtual void setString( vp_uint32 row, const char* col, const char* val ) { if(!val) return; arrset(row,col,val); }
+				virtual void setInteger( vp_uint32 row, const char* col, vp_int32 val ) { arrset(row,col,(int)val); }
+				virtual void setBoolean( vp_uint32 row, const char* col, bool val ) { arrset(row,col,val); }
+			};
+			
+			std::list<Object> objlist;
+			
+			Object& getobj( const char* name, int rows_hint = 0 ) {
+				// one slot stays for the table; the Object functions need up to 3 more on top
+				luaL_checkstack(L,4,"LuaScriptingCollection: too many objects");
+				lua_createtable(L,rows_hint,0);
+				lua_pushvalue(L,-1);
+				lua_setglobal(L,name);
+				
+				objlist.push_back(Object(lua_gettop(L),L,api));
+				return objlist.back();
+			}
+			
+			virtual IScriptApiTable* addUtility( const char* name ) { return &getobj(name); }
+			virtual IScriptApiTable* addGameCoreUtility( const char* name ) { return &getobj(name); }
+			//negative rows are UB
+			virtual IScriptApiArray* addGameCoreArray( const char* name, vp_int32 rows_hint ) { return &getobj(name,rows_hint); }
+			virtual IScriptApiTable* addGameCoreType( const char* name, vp_int32 type_tag ) {
+				Object& gctype = getobj(name);
+				
+				lua_getglobal(L,"LuaTypes");
+				if( lua_isnil(L,-1) ) {
+					lua_pop(L,1);
+					lua_createtable(L,0,0);
+					lua_pushvalue(L,-1);
+					lua_setglobal(L,"LuaTypes");
+				}
+				lua_pushvalue(L,gctype.tableid);
+				lua_setfield(L,-2,name);
+				lua_pop(L,1);
+				
+				lua_pushvalue(L,gctype.tableid);
+				luaVp_registerMetatable(L,type_tag,name);
+				
+				return &gctype;
+			}
+			
+			~LuaScriptingCollection() { lua_settop(L,prev_top); }
+			
+		};
+		
+		void DoRegisterScriptDataNew(lua_State* L) {
+			IScriptApi* api = getGameCore()->getScriptApi();
+			LuaScriptingCollection coll(L, api);
+			api->registerApi(&coll);
+		}
+		
+		//-------------------------------------------------------------------------------------------------//
+		
+		bool skipGameCoreCreation = false ;
+		lua_State* supportState = NULL ;
+
+		void executeSupportEvent(const char* event) {
+			lua_getglobal(supportState,"_eventfunc");
+			lua_pushstring(supportState,event);
+			lua_pcall(supportState,1,0,0);
+		}
+
+		// The EXE may close Lua before it unloads the DLL, and doesn't tell us. A userdata in the registry does: its
+		// finalizer runs when Lua closes. It must not outlive the DLL, so it is disarmed when the DLL is unloaded first.
+		char closeWatchKey = 0; // its address is the registry key
+
+		int onLuaClosed(lua_State*) {
+			supportState = NULL;
+			return 0;
+		}
+
+		void armCloseWatch(lua_State* L) {
+			lua_pushlightuserdata(L,&closeWatchKey);
+			lua_newuserdata(L,1);
+			lua_createtable(L,0,1);
+			lua_pushcfunction(L,onLuaClosed);
+			lua_setfield(L,-2,"__gc");
+			lua_setmetatable(L,-2);
+			lua_rawset(L,LUA_REGISTRYINDEX);
+		}
+
+		void disarmCloseWatch(lua_State* L) {
+			lua_pushlightuserdata(L,&closeWatchKey);
+			lua_rawget(L,LUA_REGISTRYINDEX);
+			if( lua_isuserdata(L,-1) ) {
+				lua_pushnil(L);
+				lua_setmetatable(L,-2);
+			}
+			lua_pop(L,1);
+			lua_pushlightuserdata(L,&closeWatchKey);
+			lua_pushnil(L);
+			lua_rawset(L,LUA_REGISTRYINDEX);
+		}
+		
+
+		//! Runs GamecorePost.lua in L, the context the API was just registered into. L gets the internals table as the
+		//! global vpdllinternals, with the getmetatable of the debug library in it: most contexts lack the library, but
+		//! Lua itself keeps it in _LOADED.
+		void DoPostProcess(lua_State* L)
+		{
+			if( !lua_checkstack(L,6) ) return;
+			const int top = lua_gettop(L);
+
+			LuaVp::pushInternalsTable(L);
+			lua_getfield(L,LUA_REGISTRYINDEX,"_LOADED");
+			lua_getfield(L,-1,"debug");
+			lua_getfield(L,-1,"getmetatable");
+			lua_setfield(L,top+1,"getmetatable");
+			lua_pushvalue(L,top+1);
+			lua_setglobal(L,"vpdllinternals");
+			lua_settop(L,top);
+
+			if( !Legacy::exe()->GetScriptSystem()->LoadFile(L,"GamecorePost.lua") )
+				legacyLog("Lua.log","GamecorePost.lua failed or is missing: parts of the Lua API are missing. The DLL and the mod files may be from different versions.",0);
+			lua_settop(L,top);
+		}
+
+		void DoRegisterScriptData(lua_State* L)
+		{
+			DoRegisterScriptDataNew(L);
+			Legacy::registerModpackMaker(L);
+			DoPostProcess(L);
+		}
+	}
+
+	void NotifyDatabaseCached() {
+		if( supportState == NULL ) {
+			ICvEngineScriptSystem1* sys = Legacy::exe()->GetScriptSystem();
+			skipGameCoreCreation = true;
+			supportState = sys->CreateLuaThread("!VPDLL");
+			skipGameCoreCreation = false;
+			armCloseWatch(supportState);
+			RunScript(supportState,"GamecoreInit.lua");
+		}
+		executeSupportEvent("gc_reset");
+	}
+
+	void NotifyDllUnload(bool bProcessExit) {
+		// At process exit there is nothing to clean up. supportState is NULL if the EXE has already closed Lua.
+		if( bProcessExit || supportState == NULL ) return;
+		disarmCloseWatch(supportState);
+		executeSupportEvent("shutdown"); // engine's FreeLuaThread seems to not work at this point. Tell our lua context to manually clean up!
+	}
+
+	void RegisterScriptData( lua_State* L ) { if( !skipGameCoreCreation ) DoRegisterScriptData(L); }
+	void RunScript(lua_State* L, const char* script) { Legacy::exe()->GetScriptSystem()->LoadFile(L,script); }
+}

@@ -6,14 +6,11 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
-#include "CvGameCoreDLLUtil.h"
 #include "CvTechAI.h"
 #include "CvGameCoreUtils.h"
 #include "CvInfosSerializationHelper.h"
 #include "CvEconomicAI.h"
 #include "SqliteLoggerRegistrations.h"
-
-#include "LintFree.h"
 
 /// Constructor
 CvTechAI::CvTechAI(CvPlayerTechs* currentTechs):

@@ -44,26 +44,19 @@
 #include "CvDiplomacyRequests.h"
 #include "cvStopWatch.h"
 #include "CvTypes.h"
-#include "CvEnums.h"
+#include "!VPEnums.h"
 
-#include "ICvDLLUserInterface.h"
-#include "CvEnumSerialization.h"
-#include "FStlContainerSerialization.h"
 #include <sstream>
 #include <iomanip>
 #include "CvInternalGameCoreUtils.h"
 #include "CvAchievementUnlocker.h"
 #include "CvInfosSerializationHelper.h"
 
-#include "CvDllCity.h"
-#include "CvDllPlot.h"
 #include "CvGoodyHuts.h"
 #include "SqliteLoggerRegistrations.h"
 
 #include "CvDllNetMessageExt.h"
-// Include this after all other headers.
-#define LINT_WARNINGS_ONLY
-#include "LintFree.h"
+#include "VPSyncTable.h"
 
 //Simply empty check utility.
 bool isEmpty(const char* szString)
@@ -72,67 +65,8 @@ bool isEmpty(const char* szString)
 }
 
 // Public Functions...
-namespace FSerialization
-{
-void SyncPlayer()
-{
-	if(GC.getGame().isNetworkMultiPlayer())
-	{
-		if (GC.getMap().IsVisibilityHashesDirty())
-			GC.getMap().RecomputeVisibilityHashes();
-
-		PlayerTypes eAuthoritativePlayerID = GC.getGame().getActivePlayer();
-		CvPlayer& authoritativePlayer = GET_PLAYER(eAuthoritativePlayerID);
-		CvSyncArchive<CvPlayer>& archive = authoritativePlayer.getSyncArchive();
-		archive.collectDeltas();
-		if(archive.hasDeltas())
-		{
-			FMemoryStream ms;
-			std::vector<std::pair<std::string, std::string> > callStacks;
-			archive.saveDelta(ms, callStacks);
-			gDLL->sendPlayerSyncCheck(eAuthoritativePlayerID, ms, callStacks);
-		}
-
-		// host is authoritative for AI players
-
-		if(gDLL->IsHost())
-		{
-			for(int i = 0; i < MAX_PLAYERS; ++i)
-			{
-				CvPlayer& player = GET_PLAYER(static_cast<PlayerTypes>(i));
-				if(!player.isHuman() && player.isAlive())
-				{
-					CvSyncArchive<CvPlayer>& aiArchive = player.getSyncArchive();
-					aiArchive.collectDeltas();
-					if (aiArchive.hasDeltas())
-					{
-						FMemoryStream ms;
-						std::vector<std::pair<std::string, std::string> > callStacks;
-						aiArchive.saveDelta(ms, callStacks);
-						gDLL->sendPlayerSyncCheck(static_cast<PlayerTypes>(i), ms, callStacks);
-					}
-				}
-			}
-		}
-	}
-}
-
-// clears ALL deltas for ALL players
-void ClearPlayerDeltas()
-{
-	int i = 0;
-	for(i = 0; i < MAX_PLAYERS; ++i)
-	{
-		CvPlayer& player = GET_PLAYER(static_cast<PlayerTypes>(i));
-		FAutoArchive& archive = player.getSyncArchive();
-		archive.clearDelta();
-	}
-}
-}
-
 CvPlayer::CvPlayer() :
-	m_syncArchive()
-	, m_eID()
+	m_eID()
 	, m_ePersonalityType()
 	, m_iStartingX()
 	, m_iStartingY()
@@ -772,6 +706,8 @@ CvPlayer::CvPlayer() :
 	, m_iMilitaryAirMight()
 	, m_iMilitaryLandMight()
 {
+	m_interface.attach(this);
+	m_syncArchive.attach(this, getSyncTable(*this));
 	m_pPlayerPolicies = FNEW(CvPlayerPolicies, c_eCiv5GameplayDLL, 0);
 	m_pEconomicAI = FNEW(CvEconomicAI, c_eCiv5GameplayDLL, 0);
 	m_pMilitaryAI = FNEW(CvMilitaryAI, c_eCiv5GameplayDLL, 0);
@@ -1189,9 +1125,6 @@ void CvPlayer::uninit()
 
 	m_aiPlots.clear();
 	m_bfEverConqueredBy.ClearAll();
-
-	FAutoArchive& archive = getSyncArchive();
-	archive.clearDelta();
 
 	m_iStartingX = INVALID_PLOT_COORD;
 	m_iStartingY = INVALID_PLOT_COORD;
@@ -1623,6 +1556,7 @@ void CvPlayer::uninit()
 	m_bDisableAutomaticFaithPurchase = false;
 	m_iLastSliceMoved = 0;
 	m_viCoreCitiesForSpaceshipProduction.clear();
+	m_ReplayData.clear();
 
 	m_bNoNewWars = false;
 	m_bTerribleShapeForWar = false;
@@ -1664,7 +1598,6 @@ void CvPlayer::uninit()
 // Initializes data members that are serialized.
 void CvPlayer::reset(PlayerTypes eID, bool bConstructorCall)
 {
-	m_syncArchive.reset();
 	//--------------------------------
 	// Uninit class
 	uninit();
@@ -1681,6 +1614,20 @@ void CvPlayer::reset(PlayerTypes eID, bool bConstructorCall)
 
 	// tutorial info
 	m_bEverPoppedGoody = false;
+
+	// Players are reused for the next game in the same process
+	m_iTotalArtsyAid = 0;
+	m_iFreeSpecialist = 0;
+	m_bEverTrainedBuilder = false;
+	m_iFractionOriginalCapitalsUnderControl = 0;
+	m_iAvgUnitExp100 = 0;
+	m_vResourcesNotForSale.clear();
+	m_refuseOpenBordersTrade = false;
+	m_refuseEmbassyTrade = false;
+	m_refuseDefensivePactTrade = false;
+	m_refuseBrokeredWarTrade = false;
+	m_refuseBrokeredPeaceTrade = false;
+	m_refuseResearchAgreementTrade = false;
 
 	// lazy update scheme ...
 	m_iPlotFoundValuesUpdateTurn = -1;
@@ -2153,7 +2100,7 @@ void CvPlayer::reset(PlayerTypes eID, bool bConstructorCall)
 			}
 		}
 
-		Firaxis::Array< int, NUM_YIELD_TYPES > yield;
+		Firaxis::Array< int, NUM_YIELD_TYPES > yield = Firaxis::Array< int, NUM_YIELD_TYPES >();
 		for(unsigned int j = 0; j < NUM_YIELD_TYPES; ++j)
 		{
 			yield[j] = 0;
@@ -2311,9 +2258,9 @@ void CvPlayer::reset(PlayerTypes eID, bool bConstructorCall)
 /// This is called after the map and other game constructs have been setup and just before the game starts (also after reload!)
 void CvPlayer::gameStartInit()
 {
-	// Players are reused across games in the same process (e.g. regenerating the map), so drop the previous set first.
-	// Do it before the alive check: a player that was alive in an earlier game but is not now must not keep its old set.
-	m_syncArchive.destroySyncVars();
+	// Players are reused across games in the same process (e.g. regenerating the map). Before the alive check: a player
+	// that was alive in an earlier game but is not now must not go on tracking.
+	m_syncArchive.stop();
 
 	verifyAlive();
 	if (!isAlive())
@@ -2326,9 +2273,7 @@ void CvPlayer::gameStartInit()
 	m_pDangerPlots->UpdateDanger();
 
 	if (GC.getGame().isNetworkMultiPlayer())
-	{
-		m_syncArchive.initSyncVars(*FNEW(CvSyncArchive<CvPlayer>::SyncVars(*this), c_eCiv5GameplayDLL, 0));
-	}
+		m_syncArchive.startFromCurrentValues();
 }
 
 //////////////////////////////////////
@@ -3026,7 +2971,7 @@ CvCity* CvPlayer::acquireCity(CvCity* pCity, bool bConquest, bool bGift, bool bO
 	}
 
 	// Kill all immobile units on the city plot that don't belong to the acquirer's team
-	FFastSmallFixedList<IDInfo, 25, true, c_eCiv5GameplayDLL > oldUnits;
+	VPArrayList<IDInfo> oldUnits;
 	IDInfo* pUnitNode = pCityPlot->headUnitNode();
 	while (pUnitNode != NULL)
 	{
@@ -3635,9 +3580,9 @@ CvCity* CvPlayer::acquireCity(CvCity* pCity, bool bConquest, bool bGift, bool bO
 				}
 			}
 
-			bool bUsingXP2Scenario1 = gDLL->IsModActivated(CIV5_XP2_SCENARIO1_MODID);
-			bool bUsingXP1Scenario1 = gDLL->IsModActivated(CIV5_XP1_SCENARIO1_MODID);
-			bool bUsingXP1Scenario2 = gDLL->IsModActivated(CIV5_XP1_SCENARIO2_MODID);
+			bool bUsingXP2Scenario1 = gEngine->isScenarioActive(FiraxisScenario::EXPANSION_2_1);
+			bool bUsingXP1Scenario1 = gEngine->isScenarioActive(FiraxisScenario::EXPANSION_1_1);
+			bool bUsingXP1Scenario2 = gEngine->isScenarioActive(FiraxisScenario::EXPANSION_1_2);
 
 			if (bUsingXP2Scenario1 && strcmp(szCivKey, "CIVILIZATION_ENGLAND") == 0 && strcmp(szNameKey, "TXT_KEY_CIVIL_WAR_SCENARIO_CITY_NAME_GETTYSBURG") == 0)
 			{
@@ -3994,8 +3939,7 @@ CvCity* CvPlayer::acquireCity(CvCity* pCity, bool bConquest, bool bGift, bool bO
 
 	// Prepare the city to be destroyed
 	pCity->PreKill();
-	CvInterfacePtr<ICvCity1> pkDllOldCity(new CvDllCity(pCity));
-	gDLL->GameplayCityCaptured(pkDllOldCity.get(), GetID());
+	gEvents->CityCaptured(*pCity, GetID());
 
 	// Get rid of the old city!
 	GET_PLAYER(eOldOwner).deleteCity(pCity->GetID());
@@ -4144,7 +4088,7 @@ CvCity* CvPlayer::acquireCity(CvCity* pCity, bool bConquest, bool bGift, bool bO
 		pNewCity->AddFreeCapitalBuildings(true);
 
 		if (MOD_EVENTS_CITY_CAPITAL)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_CapitalChanged, GetID(), pNewCity->GetID(), (pCurrentCapital ? pCurrentCapital->GetID() : -1));
+			ScriptingEvents.CapitalChanged.Hook(GetID(), pNewCity, pCurrentCapital ? pCurrentCapital->GetID() : -1);
 	}
 
 	// Austria & Venice UA: Award free buildings
@@ -4354,23 +4298,7 @@ CvCity* CvPlayer::acquireCity(CvCity* pCity, bool bConquest, bool bGift, bool bO
 	}
 
 	// Update events
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if (pkScriptSystem)
-	{
-		CvLuaArgsHandle args;
-		args->Push(eOldOwner);
-		args->Push(bCapital);
-		args->Push(iCityX);
-		args->Push(iCityY);
-		args->Push(GetID());
-		args->Push(iPopulation);
-		args->Push(bConquest);
-		args->Push((int)vcGreatWorkData.size());
-		args->Push(iCaptureGreatWorks);
-
-		bool bResult = false;
-		LuaSupport::CallHook(pkScriptSystem, "CityCaptureComplete", args.get(), bResult);
-	}
+	ScriptingEvents.CityCaptureComplete.Hook(eOldOwner, bCapital, iCityX, iCityY, GetID(), iPopulation, bConquest, (int)vcGreatWorkData.size(), iCaptureGreatWorks);
 
 	if (GC.getGame().isOption(GAMEOPTION_GOOD_EVENTS) || GC.getGame().isOption(GAMEOPTION_NEUTRAL_EVENTS) || GC.getGame().isOption(GAMEOPTION_BAD_EVENTS)
 		|| GC.getGame().isOption(GAMEOPTION_TRADE_EVENTS) || GC.getGame().isOption(GAMEOPTION_CIV_SPECIFIC_EVENTS))
@@ -4530,7 +4458,7 @@ CvCity* CvPlayer::acquireCity(CvCity* pCity, bool bConquest, bool bGift, bool bO
 				pNewCity->AddFreeCapitalBuildings();
 
 				if (MOD_EVENTS_CITY_CAPITAL)
-					GAMEEVENTINVOKE_HOOK(GAMEEVENT_CapitalChanged, GetID(), pNewCity->GetID(), -1);
+					ScriptingEvents.CapitalChanged.Hook(GetID(), pNewCity, -1);
 			}
 		}
 	}
@@ -4546,7 +4474,7 @@ CvCity* CvPlayer::acquireCity(CvCity* pCity, bool bConquest, bool bGift, bool bO
 				pNewCity->AddFreeCapitalBuildings();
 
 				if (MOD_EVENTS_CITY_CAPITAL)
-					GAMEEVENTINVOKE_HOOK(GAMEEVENT_CapitalChanged, GetID(), pNewCity->GetID(), -1);
+					ScriptingEvents.CapitalChanged.Hook(GetID(), pNewCity, -1);
 			}
 		}
 		// If the city was originally ours (or was set as such, if bOriginally is true), do nothing
@@ -4667,7 +4595,7 @@ bool CvPlayer::IsValidBuildingForPlayer(CvCity* pCity, BuildingTypes eBuilding, 
 	if (!pkBuildingInfo)
 		return false;
 
-	if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_ConquerorValidBuilding, pCity->getOwner(), pCity->GetID(), GetID(), eBuilding) == GAMEEVENTRETURN_FALSE)
+	if (!ScriptingEvents.ConquerorValidBuilding.TestAll(pCity->getOwner(), pCity, GetID(), eBuilding))
 		return false;
 
 	const CvBuildingClassInfo& pkClassInfo = pkBuildingInfo->GetBuildingClassInfo();
@@ -5581,7 +5509,7 @@ void CvPlayer::DoEvents()
 		}
 
 		//Lua Hook
-		if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_EventCanTake, GetID(), eEvent) == GAMEEVENTRETURN_FALSE)
+		if (!ScriptingEvents.EventCanTake.TestAll(GetID(), eEvent))
 			continue;
 
 		//most expensive check last
@@ -5744,7 +5672,7 @@ bool CvPlayer::IsEventValid(EventTypes eEvent)
 	}
 
 	//Lua Hook
-	if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_EventCanActivate, GetID(), eEvent) == GAMEEVENTRETURN_FALSE)
+	if (!ScriptingEvents.EventCanActivate.TestAll(GetID(), eEvent))
 	{
 		return false;
 	}
@@ -6211,7 +6139,7 @@ bool CvPlayer::IsEventChoiceValid(EventChoiceTypes eChosenEventChoice, EventType
 		return false;
 
 	//Lua Hook
-	if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_EventChoiceCanTake, GetID(), eChosenEventChoice) == GAMEEVENTRETURN_FALSE) {
+	if (!ScriptingEvents.EventChoiceCanTake.TestAll(GetID(), eChosenEventChoice)) {
 		return false;
 	}
 
@@ -6735,7 +6663,7 @@ void CvPlayer::DoStartEvent(EventTypes eChosenEvent, bool bSendMsg)
 			}
 
 			//Lua Hook
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_EventActivated, GetID(), eChosenEvent);
+			ScriptingEvents.EventActivated.Hook(GetID(), eChosenEvent);
 
 			//Gamespeed.
 			int iEventDuration = pkEventInfo->getCooldown();
@@ -6799,7 +6727,7 @@ void CvPlayer::DoStartEvent(EventTypes eChosenEvent, bool bSendMsg)
 				else
 				{
 					//Lua Hook
-					if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_OverrideAIEvent, GetID(), eChosenEvent) == GAMEEVENTRETURN_TRUE)
+					if (ScriptingEvents.OverrideAIEvent.TestAll(GetID(), eChosenEvent))
 					{
 						return;
 					}
@@ -6819,7 +6747,7 @@ void CvPlayer::DoCancelEventChoice(EventChoiceTypes eChosenEventChoice)
 	if(pkEventChoiceInfo != NULL)
 	{
 		//Lua Hook
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_EventChoiceEnded, GetID(), eChosenEventChoice);
+		ScriptingEvents.EventChoiceEnded.Hook(GetID(), eChosenEventChoice);
 
 		bool bChanged = false;
 		if(GC.getLogging())
@@ -7336,7 +7264,7 @@ CvString CvPlayer::GetDisabledTooltip(EventChoiceTypes eChosenEventChoice)
 	}
 
 	//Lua Hook
-	if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_EventChoiceCanTake, GetID(), eChosenEventChoice) == GAMEEVENTRETURN_FALSE)
+	if (!ScriptingEvents.EventChoiceCanTake.TestAll(GetID(), eChosenEventChoice))
 	{
 		CvString strOverrideText = GetLocalizedText(pkEventInfo->getDisabledTooltip());
 		if (!strOverrideText.empty())
@@ -8153,7 +8081,7 @@ void CvPlayer::DoEventChoice(EventChoiceTypes eEventChoice, EventTypes eEvent, b
 			}
 
 			//Lua Hook
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_EventChoiceActivated, GetID(), eEventChoice);
+			ScriptingEvents.EventChoiceActivated.Hook(GetID(), eEventChoice);
 
 			//Do the cost first, as that goes through whether or not the event succeeds!
 			for(int iI = 0; iI < NUM_YIELD_TYPES; iI++)
@@ -8426,7 +8354,7 @@ void CvPlayer::DoEventChoice(EventChoiceTypes eEventChoice, EventTypes eEvent, b
 								{
 									pUnit->finishMoves();
 									//Lua Hook
-									GAMEEVENTINVOKE_HOOK(GAMEEVENT_EventUnitCreated, GetID(), eEventChoice, pUnit->GetID());
+									ScriptingEvents.EventUnitCreated.Hook(GetID(), eEventChoice, pUnit);
 								}
 							}
 						}
@@ -8555,7 +8483,7 @@ void CvPlayer::DoEventChoice(EventChoiceTypes eEventChoice, EventTypes eEvent, b
 									{
 										pUnit->finishMoves();
 										//Lua Hook
-										GAMEEVENTINVOKE_HOOK(GAMEEVENT_EventUnitCreated, GetID(), eEventChoice, pUnit->GetID());
+										ScriptingEvents.EventUnitCreated.Hook(GetID(), eEventChoice, pUnit);
 									}
 								}
 							}
@@ -9132,7 +9060,7 @@ void CvPlayer::DoLiberatePlayer(PlayerTypes ePlayer, int iOldCityID, bool bForce
 
 	if (MOD_EVENTS_LIBERATION)
 	{
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerLiberated, GetID(), ePlayer, pNewCity->GetID());
+		ScriptingEvents.PlayerLiberated.Hook(GetID(), ePlayer, pNewCity);
 	}
 
 	//Let's give the Embassies of the defeated player back to the liberated player
@@ -9183,7 +9111,7 @@ bool CvPlayer::CanLiberatePlayer(PlayerTypes ePlayer)
 		return false;
 	}
 
-	if (MOD_EVENTS_LIBERATION && GAMEEVENTINVOKE_TESTALL(GAMEEVENT_PlayerCanLiberate, GetID(), ePlayer) == GAMEEVENTRETURN_FALSE)
+	if (MOD_EVENTS_LIBERATION && !ScriptingEvents.PlayerCanLiberate.TestAll(GetID(), ePlayer))
 	{
 		return false;
 	}
@@ -9812,7 +9740,7 @@ void CvPlayer::UpdateDangerPlots()
 /// different danger plots on each machine, and the units it moves would take different paths. The UI reads the last danger plots instead.
 void CvPlayer::UpdateDangerPlotsIfDirty()
 {
-	if (m_pDangerPlots->IsDirty() && CvGame::IsGameCoreUpdate())
+	if (m_pDangerPlots->IsDirty() && Threading::isUpdateThread())
 		m_pDangerPlots->UpdateDanger();
 }
 
@@ -10619,15 +10547,7 @@ void CvPlayer::doTurnPostDiplomacy()
 	//note that this isn't actually the end of the turn - AI_unitUpdate is called later
 	AI_doTurnPost();
 
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if (pkScriptSystem)
-	{
-		CvLuaArgsHandle args;
-		args->Push(GetID());
-
-		bool bResult = false;
-		LuaSupport::CallHook(pkScriptSystem, "PlayerDoTurn", args.get(), bResult);
-	}
+	ScriptingEvents.PlayerDoTurn.Hook(GetID());
 
 	if (isMajorCiv())
 	{
@@ -11985,7 +11905,7 @@ void CvPlayer::findNewCapital()
 
 	if (MOD_EVENTS_CITY_CAPITAL)
 	{
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_CapitalChanged, GetID(), pBestCity->GetID(), (pOldCapital ? pOldCapital->GetID() : -1));
+		ScriptingEvents.CapitalChanged.Hook(GetID(), pBestCity, pOldCapital ? pOldCapital->GetID() : -1);
 	}
 
 	if (pBestCity->IsPuppet())
@@ -12007,8 +11927,7 @@ void CvPlayer::findNewCapital()
 			if (isAlive())
 			{
 				CUSTOMLOG("Rebuilding launch pad at (%i, %i)", pBestCity->getX(), pBestCity->getY());
-				CvInterfacePtr<ICvPlot1> pDllPlot(new CvDllPlot(pBestCity->plot()));
-				gDLL->GameplaySpaceshipEdited(pDllPlot.get(), 0x0001); // Display just the launch pad
+				gEvents->SpaceshipEdited(*pBestCity->plot(), 0x0001); // Display just the launch pad
 			}
 		}
 	}
@@ -12039,28 +11958,15 @@ bool CvPlayer::canRaze(CvCity* pCity, bool bIgnoreCapitals) const
 		return false;
 	}
 
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
+	if (ScriptingEvents.CanRazeOverride.TestAll(pCity->getOwner(), pCity))
 	{
-		CvLuaArgsHandle args;
-		args->Push(pCity->getOwner());
-		args->Push(pCity->GetID());
-
-		bool bResult = false;
-		if(LuaSupport::CallTestAll(pkScriptSystem, "CanRazeOverride", args.get(), bResult))
-		{
-			// Check the result.
-			if(bResult)
-			{
-				return true;
-			}
-		}
+		return true;
 	}
 
 	if (MOD_EVENTS_CITY_RAZING)
 	{
 		// Note the subtle difference between CanRazeOverride and PlayerCanRaze, the former needs everyone to agree, the latter anyone
-		if (GAMEEVENTINVOKE_TESTANY(GAMEEVENT_PlayerCanRaze, pCity->getOwner(), pCity->GetID()) == GAMEEVENTRETURN_TRUE)
+		if (ScriptingEvents.PlayerCanRaze.TestAny(pCity->getOwner(), pCity))
 			return true;
 	}
 
@@ -12094,21 +12000,9 @@ bool CvPlayer::canRaze(CvCity* pCity, bool bIgnoreCapitals) const
 		}
 	}
 
-	if(pkScriptSystem)
+	if (!ScriptingEvents.CanRaze.TestAll(pCity->getOwner(), pCity))
 	{
-		CvLuaArgsHandle args;
-		args->Push(pCity->getOwner());
-		args->Push(pCity->GetID());
-
-		bool bResult = false;
-		if(LuaSupport::CallTestAll(pkScriptSystem, "CanRaze", args.get(), bResult))
-		{
-			// Check the result.
-			if(!bResult)
-			{
-				return false;
-			}
-		}
+		return false;
 	}
 
 	return true;
@@ -12190,7 +12084,7 @@ void CvPlayer::disband(CvCity* pCity)
 	if (IsRetainRazedTerritory())
 		siPlots = pCity->GetPlotList();
 
-	GAMEEVENTINVOKE_HOOK(GAMEEVENT_CityRazed, GetID(), pPlot->getX(), pPlot->getY());
+	ScriptingEvents.CityRazed.Hook(GetID(), pPlot->getX(), pPlot->getY());
 
 	GC.getGame().addDestroyedCityName(pCity->getName());
 
@@ -12204,12 +12098,11 @@ void CvPlayer::disband(CvCity* pCity)
 			int iPreferredPosition = buildingInfo->GetPreferredDisplayPosition();
 			if (iPreferredPosition > 0)
 			{
-				CvInterfacePtr<ICvCity1> pDllCity(new CvDllCity(pCity));
 
 				if (iExists > 0)
 				{
 					// kill the wonder
-					GC.GetEngineUserInterface()->AddDeferredWonderCommand(WONDER_REMOVED, pDllCity.get(), (BuildingTypes) eBuildingType, 0);
+					gUI->addDeferredWonderCommand(WONDER_REMOVED, *pCity, (BuildingTypes) eBuildingType, 0);
 				}
 				else
 				{
@@ -12219,7 +12112,7 @@ void CvPlayer::disband(CvCity* pCity)
 						// kill the half built wonder
 						if (isWorldWonderClass(buildingInfo->GetBuildingClassInfo()))
 						{
-							GC.GetEngineUserInterface()->AddDeferredWonderCommand(WONDER_REMOVED, pDllCity.get(), (BuildingTypes) eBuildingType, 0);
+							gUI->addDeferredWonderCommand(WONDER_REMOVED, *pCity, (BuildingTypes) eBuildingType, 0);
 						}
 					}
 				}
@@ -12228,9 +12121,8 @@ void CvPlayer::disband(CvCity* pCity)
 	}
 
 	{
-		CvInterfacePtr<ICvCity1> pkDllCity(new CvDllCity(pCity));
-		gDLL->GameplayCitySetDamage(pkDllCity.get(), 0, pCity->getDamage());
-		gDLL->GameplayCityDestroyed(pkDllCity.get(), NO_PLAYER);
+		gEvents->CitySetDamage(*pCity, 0, pCity->getDamage());
+		gEvents->CityDestroyed(*pCity, NO_PLAYER);
 	}
 
 	pCity->kill();
@@ -12294,24 +12186,7 @@ void CvPlayer::disband(CvCity* pCity)
 /// Does GoodyHutCanResearch let a goody hut give this tech? (true without listeners)
 bool CvPlayer::IsGoodyTechAllowed(TechTypes eTech)
 {
-	if (MOD_EVENTS_GOODY_TECH)
-		return GAMEEVENTINVOKE_TESTALL(GAMEEVENT_GoodyHutCanResearch, GetID(), eTech) != GAMEEVENTRETURN_FALSE;
-
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if (pkScriptSystem)
-	{
-		CvLuaArgsHandle args;
-		args->Push(GetID());
-		args->Push(eTech);
-
-		// Attempt to execute the game events.
-		// Will return false if there are no registered listeners.
-		bool bScriptResult = false;
-		if (LuaSupport::CallTestAll(pkScriptSystem, "GoodyHutCanResearch", args.get(), bScriptResult))
-			return bScriptResult;
-	}
-
-	return true;
+	return ScriptingEvents.GoodyHutCanResearch.TestAll(GetID(), eTech);
 }
 
 /// Is a Particular Goody ID a valid Goody for a certain plot?
@@ -12365,7 +12240,7 @@ bool CvPlayer::canReceiveGoody(CvPlot* pPlot, GoodyTypes eGoody, CvUnit* pUnit)
 	{
 		bool bPick = (pUnit && pUnit->isHasPromotion((PromotionTypes)GD_INT_GET(PROMOTION_GOODY_HUT_PICKER)));
 		int iUnit = pUnit ? pUnit->GetID() : -1;
-		if (GAMEEVENTINVOKE_TESTANY(GAMEEVENT_GoodyHutCanNotReceive, GetID(), iUnit, eGoody, bPick) == GAMEEVENTRETURN_TRUE)
+		if (ScriptingEvents.GoodyHutCanNotReceive.TestAny(GetID(), iUnit, eGoody, bPick))
 		{
 			return false;
 		}
@@ -13372,25 +13247,7 @@ void CvPlayer::receiveGoody(CvPlot* pPlot, GoodyTypes eGoody, CvUnit* pUnit)
 			if (pNewUnit != NULL)
 			{
 				// MUST call the event before convert() as that kills the old unit
-				if (MOD_EVENTS_UNIT_UPGRADES)
-				{
-					GAMEEVENTINVOKE_HOOK(GAMEEVENT_UnitUpgraded, GetID(), pUnit->GetID(), pNewUnit->GetID(), true);
-				}
-				else
-				{
-					ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-					if (pkScriptSystem)
-					{
-						CvLuaArgsHandle args;
-						args->Push(GetID());
-						args->Push(pUnit->GetID());
-						args->Push(pNewUnit->GetID());
-						args->Push(true); // bGoodyHut
-
-						bool bScriptResult = false;
-						LuaSupport::CallHook(pkScriptSystem, "UnitUpgraded", args.get(), bScriptResult);
-					}
-				}
+				ScriptingEvents.UnitUpgraded.Hook(GetID(), pUnit, pNewUnit, true);
 
 				pNewUnit->convert(pUnit, true, false);
 				pNewUnit->setupGraphical();
@@ -13449,23 +13306,7 @@ void CvPlayer::receiveGoody(CvPlot* pPlot, GoodyTypes eGoody, CvUnit* pUnit)
 
 		PRECONDITION(eBestTech != NO_TECH, "BestTech is not assigned a valid value");
 
-		if (MOD_EVENTS_GOODY_TECH)
-		{
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_GoodyHutTechResearched, GetID(), eBestTech);
-		}
-		else
-		{
-			ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-			if (pkScriptSystem)
-			{
-				CvLuaArgsHandle args;
-				args->Push(GetID());
-				args->Push(eBestTech);
-
-				bool bScriptResult = false;
-				LuaSupport::CallHook(pkScriptSystem, "GoodyHutTechResearched", args.get(), bScriptResult);
-			}
-		}
+		ScriptingEvents.GoodyHutTechResearched.Hook(GetID(), eBestTech);
 
 		GET_TEAM(getTeam()).setHasTech(eBestTech, true, GetID(), true, true);
 		GET_TEAM(getTeam()).GetTeamTechs()->SetNoTradeTech(eBestTech, true);
@@ -13717,7 +13558,7 @@ void CvPlayer::doGoody(CvPlot* pPlot, CvUnit* pUnit)
 
 				//   GameEvents.GoodyHutReceivedBonus.Add(function(iPlayer, iUnit, eGoody, iX, iY) end)
 				if (MOD_EVENTS_GOODY_CHOICE)
-					GAMEEVENTINVOKE_HOOK(GAMEEVENT_GoodyHutReceivedBonus, GetID(), pUnit ? pUnit->GetID() : -1, eGoody, pPlot->getX(), pPlot->getY());
+					ScriptingEvents.GoodyHutReceivedBonus.Hook(GetID(), pUnit, eGoody, pPlot->getX(), pPlot->getY());
 			}
 
 			if (MOD_ENABLE_ACHIEVEMENTS && pUnit && isHuman(ISHUMAN_ACHIEVEMENTS) && !GC.getGame().isGameMultiPlayer())
@@ -14194,10 +14035,10 @@ bool CvPlayer::canFoundCityExt(int iX, int iY, bool bIgnoreDistanceToExistingCit
 
 	if (MOD_EVENTS_CITY_FOUNDING)
 	{
-		if (GAMEEVENTINVOKE_TESTANY(GAMEEVENT_PlayerCanFoundCityRegardless, GetID(), iX, iY) == GAMEEVENTRETURN_TRUE)
+		if (ScriptingEvents.PlayerCanFoundCityRegardless.TestAny(GetID(), iX, iY))
 			return true;
 
-		if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_PlayerCanFoundCity, GetID(), iX, iY) == GAMEEVENTRETURN_FALSE)
+		if (!ScriptingEvents.PlayerCanFoundCity.TestAll(GetID(), iX, iY))
 			return false;
 	}
 
@@ -14276,7 +14117,7 @@ void CvPlayer::foundCity(int iX, int iY, ReligionTypes eReligion, bool bForce, C
 
 				if (MOD_EVENTS_CITY)
 				{
-					GAMEEVENTINVOKE_HOOK(GAMEEVENT_CityConstructed, pCity->getOwner(), pCity->GetID(), eLoopBuilding, false, false);
+					ScriptingEvents.CityConstructed.Hook(pCity->getOwner(), pCity, eLoopBuilding, false, false);
 				}
 			}
 		}
@@ -14370,17 +14211,7 @@ void CvPlayer::foundCity(int iX, int iY, ReligionTypes eReligion, bool bForce, C
 		GetCitySpecializationAI()->SetSpecializationsDirty(SPECIALIZATION_UPDATE_CITY_FOUNDED);
 	}
 
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
-	{
-		CvLuaArgsHandle args;
-		args->Push(GetID());
-		args->Push(pCity->getX());
-		args->Push(pCity->getY());
-
-		bool bResult = false;
-		LuaSupport::CallHook(pkScriptSystem, "PlayerCityFounded", args.get(), bResult);
-	}
+	ScriptingEvents.PlayerCityFounded.Hook(GetID(), pCity->getX(), pCity->getY());
 }
 
 //	this should be more or less "static" conditions, all the transient factor should be checked in CvCity::canTrain()
@@ -14666,24 +14497,9 @@ bool CvPlayer::canTrainUnit(UnitTypes eUnit, bool bContinue, bool bTestVisible, 
 		}
 	}
 
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
+	if (!ScriptingEvents.PlayerCanTrain.TestAll(GetID(), eUnit))
 	{
-		CvLuaArgsHandle args;
-		args->Push(GetID());
-		args->Push(eUnit);
-
-		// Attempt to execute the game events.
-		// Will return false if there are no registered listeners.
-		bool bResult = false;
-		if(LuaSupport::CallTestAll(pkScriptSystem, "PlayerCanTrain", args.get(), bResult))
-		{
-			// Check the result.
-			if(!bResult)
-			{
-				return false;
-			}
-		}
+		return false;
 	}
 
 	return true;
@@ -15115,24 +14931,9 @@ bool CvPlayer::canConstruct(BuildingTypes eBuilding, const std::vector<int>& vPr
 		}
 	}
 
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
+	if (!ScriptingEvents.PlayerCanConstruct.TestAll(GetID(), eBuilding))
 	{
-		CvLuaArgsHandle args;
-		args->Push(GetID());
-		args->Push(eBuilding);
-
-		// Attempt to execute the game events.
-		// Will return false if there are no registered listeners.
-		bool bResult = false;
-		if(LuaSupport::CallTestAll(pkScriptSystem, "PlayerCanConstruct", args.get(), bResult))
-		{
-			// Check the result.
-			if(!bResult)
-			{
-				return false;
-			}
-		}
+		return false;
 	}
 
 	return true;
@@ -15369,24 +15170,9 @@ bool CvPlayer::canCreate(ProjectTypes eProject, bool bContinue, bool bTestVisibl
 		}
 	}
 
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
+	if (!ScriptingEvents.PlayerCanCreate.TestAll(GetID(), eProject))
 	{
-		CvLuaArgsHandle args;
-		args->Push(GetID());
-		args->Push(eProject);
-
-		// Attempt to execute the game events.
-		// Will return false if there are no registered listeners.
-		bool bResult = false;
-		if(LuaSupport::CallTestAll(pkScriptSystem, "PlayerCanCreate", args.get(), bResult))
-		{
-			// Check the result.
-			if(!bResult)
-			{
-				return false;
-			}
-		}
+		return false;
 	}
 
 	return true;
@@ -15431,24 +15217,9 @@ bool CvPlayer::canMaintain(ProcessTypes eProcess, bool) const
 		}
 	}
 
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
+	if (!ScriptingEvents.PlayerCanMaintain.TestAll(GetID(), eProcess))
 	{
-		CvLuaArgsHandle args;
-		args->Push(GetID());
-		args->Push(eProcess);
-
-		// Attempt to execute the game events.
-		// Will return false if there are no registered listeners.
-		bool bResult = false;
-		if(LuaSupport::CallTestAll(pkScriptSystem, "PlayerCanMaintain", args.get(), bResult))
-		{
-			// Check the result.
-			if(!bResult)
-			{
-				return false;
-			}
-		}
+		return false;
 	}
 
 	return true;
@@ -17301,6 +17072,11 @@ int CvPlayer::GetNumUnitsSupplied(bool bCheckWarWeariness) const
 
 	if (m_iNumUnitsSuppliedCached == -1 || (bCheckWarWeariness && m_iNumUnitsSuppliedCachedWarWeariness == -1))
 	{
+		// Only the game core's own update fills the cache. Screens (city banners, tooltips, Lua) read at a different moment on each
+		// computer, and a value stored then would be the one the game uses for the rest of the turn.
+		if (!Threading::isUpdateThread())
+			return GetNumUnitsSuppliedForLog(bCheckWarWeariness);
+
 		// update m_iNumUnitsSuppliedCached and m_iNumUnitsSuppliedCachedWarWeariness
 		UnitSupplyBreakdown kBreakdown;
 		GetUnitSupplyBreakdown(kBreakdown);
@@ -17314,8 +17090,8 @@ int CvPlayer::GetNumUnitsSupplied(bool bCheckWarWeariness) const
 	return bCheckWarWeariness ? m_iNumUnitsSuppliedCachedWarWeariness : m_iNumUnitsSuppliedCached;
 }
 
-/// For log output only: the same value as GetNumUnitsSupplied(), but an empty cache is not filled. Filling it from a
-/// log line would fix the value at that moment of the turn for the game's own later reads, so logging would change the game.
+/// For log output and reads outside the game core's update: the same value as GetNumUnitsSupplied(), but an empty cache is not
+/// filled. Filling it from there would fix the value at that moment of the turn for the game's own later reads.
 int CvPlayer::GetNumUnitsSuppliedForLog(bool bCheckWarWeariness) const
 {
 	if (isBarbarian())
@@ -21794,7 +21570,7 @@ void CvPlayer::DoCityRevolt()
 	PlayerTypes eRecipient = GetMostUnhappyCityRecipient(pMostUnhappyCity);
 	if(pMostUnhappyCity != NULL && eRecipient != NO_PLAYER)
 	{
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_CityFlipped, pMostUnhappyCity->GetID(), eRecipient, pMostUnhappyCity->getOwner());
+		ScriptingEvents.CityFlipped.Hook(pMostUnhappyCity, eRecipient, pMostUnhappyCity->getOwner());
 
 		if (!GET_PLAYER(eRecipient).isAlive())
 		{
@@ -22026,11 +21802,9 @@ CvCity *CvPlayer::GetMostUnhappyCity()
 				iUnhappiness += iDistanceFactor / 10;
 			}
 
-			int iModifier = 0;
-			if (GAMEEVENTINVOKE_VALUE(iModifier, GAMEEVENT_CityFlipChance, pLoopCity->GetID(), GetID()) == GAMEEVENTRETURN_VALUE) {
-				if (iModifier != 0) {
-					iUnhappiness += iModifier;
-				}
+			int iModifier = ScriptingEvents.CityFlipChance.Accumulate(pLoopCity, GetID());
+			if (iModifier != 0) {
+				iUnhappiness += iModifier;
 			}
 
 			if (iUnhappiness > iHighestUnhappiness)
@@ -22101,11 +21875,9 @@ PlayerTypes CvPlayer::GetMostUnhappyCityRecipient(CvCity* pMostUnhappyCity)
 						if (eOtherCivIdeology != NO_POLICY_BRANCH_TYPE && eOtherCivIdeology == ePreferredIdeology)
 							iValue *= 3;
 
-						int iModifier = 0;
-						if (GAMEEVENTINVOKE_VALUE(iModifier, GAMEEVENT_CityFlipRecipientChance, pMostUnhappyCity->GetID(), GetID(), (PlayerTypes)iLoopPlayer) == GAMEEVENTRETURN_VALUE) {
-							if (iModifier != 0) {
-								iValue += iModifier;
-							}
+						int iModifier = ScriptingEvents.CityFlipRecipientChance.Accumulate(pMostUnhappyCity, GetID(), (PlayerTypes)iLoopPlayer);
+						if (iModifier != 0) {
+							iValue += iModifier;
 						}
 
 						if (iValue > iBestValue)
@@ -24836,18 +24608,7 @@ void CvPlayer::doAdoptPolicy(PolicyTypes ePolicy)
 		pLoopCity->GetCityCitizens()->SetDirty(true);
 	}
 
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
-	{
-		CvLuaArgsHandle args;
-		args->Push(GetID());
-		args->Push(ePolicy);
-
-		// Attempt to execute the game events.
-		// Will return false if there are no registered listeners.
-		bool bResult = false;
-		LuaSupport::CallHook(pkScriptSystem, "PlayerAdoptPolicy", args.get(), bResult);
-	}
+	ScriptingEvents.PlayerAdoptPolicy.Hook(GetID(), ePolicy);
 
 	updateYield();		// Policies can change the yield
 }
@@ -24870,9 +24631,9 @@ void CvPlayer::SetAnarchyNumTurns(int iValue)
 	if(iValue != GetAnarchyNumTurns())
 	{
 		if (iValue > 0 && m_iAnarchyNumTurns <= 0)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerAnarchy, GetID(), true, iValue);
+			ScriptingEvents.PlayerAnarchyBegins.Hook(GetID(), true, iValue);
 		else if (iValue <= 0 && GetAnarchyNumTurns() > 0)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerAnarchy, GetID(), false, 0);
+			ScriptingEvents.PlayerAnarchyBegins.Hook(GetID(), false, 0);
 
 		m_iAnarchyNumTurns = iValue;
 
@@ -25441,18 +25202,7 @@ void CvPlayer::ChangeGoldenAgeProgressMeterTimes100(int iChange)
 	{
 		if (iChange > 0)
 		{
-			ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-			if (pkScriptSystem)
-			{
-				CvLuaArgsHandle args;
-				args->Push(GetID());
-				args->Push(iChange);
-
-				// Attempt to execute the game events.
-				// Will return false if there are no registered listeners.
-				bool bResult = false;
-				LuaSupport::CallHook(pkScriptSystem, "ChangeGoldenAgeProgressMeter", args.get(), bResult);
-			}
+			ScriptingEvents.ChangeGoldenAgeProgressMeter.Hook(GetID(), iChange);
 		}
 	}
 }
@@ -25545,7 +25295,7 @@ void CvPlayer::changeGoldenAgeTurns(int iChange, bool bFree)
 			gDLL->GameplayGoldenAgeEnded();
 
 			if (MOD_EVENTS_GOLDEN_AGE)
-				GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerGoldenAge, GetID(), false, 0);
+				ScriptingEvents.PlayerGoldenAge.Hook(GetID(), false, 0);
 
 			int iLoop = 0;
 			for (CvCity* pLoopCity = firstCity(&iLoop); pLoopCity != NULL; pLoopCity = nextCity(&iLoop))
@@ -25656,7 +25406,7 @@ void CvPlayer::changeGoldenAgeTurns(int iChange, bool bFree)
 		gDLL->GameplayGoldenAgeStarted();
 
 		if (MOD_EVENTS_GOLDEN_AGE)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerGoldenAge, GetID(), true, iChange);
+			ScriptingEvents.PlayerGoldenAge.Hook(GetID(), true, iChange);
 
 		int iLoop = 0;
 		for (CvCity* pLoopCity = firstCity(&iLoop); pLoopCity != NULL; pLoopCity = nextCity(&iLoop))
@@ -26288,21 +26038,10 @@ void CvPlayer::changeGreatGeneralRateModFromBldgs(int ichange)
 /// Do effects when a unit is killed in combat
 void CvPlayer::DoUnitKilledCombat(CvUnit* pKillingUnit, PlayerTypes eKilledPlayer, UnitTypes eUnitType)
 {
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
-	{
-		CvLuaArgsHandle args;
-		args->Push(GetID());
-		args->Push(eKilledPlayer);
-		args->Push(eUnitType);
-		args->Push(pKillingUnit ? pKillingUnit->GetID() : -1);
-
-		bool bResult = false;
-		LuaSupport::CallHook(pkScriptSystem, "UnitKilledInCombat", args.get(), bResult);
-	}
+	ScriptingEvents.UnitKilledInCombat.Hook(GetID(), eKilledPlayer, eUnitType, pKillingUnit);
 }
 
-// True for INSTANT_YIELD_TYPE_INSTANT and for each of its logging-only refinements (see CvEnums.h).
+// True for INSTANT_YIELD_TYPE_INSTANT and for each of its logging-only refinements (see !VPEnums.h).
 static bool IsInstantCatchAllType(InstantYieldType eInstantYield)
 {
 	switch (eInstantYield)
@@ -26421,7 +26160,7 @@ void CvPlayer::doInstantYield(InstantYieldType iType, bool bCityFaith, GreatPers
 		return;
 
 	// The caller's type is what the statistics logs record. The logging-only refinements of
-	// INSTANT_YIELD_TYPE_INSTANT (see CvEnums.h) are folded back into it here, so every gameplay
+	// INSTANT_YIELD_TYPE_INSTANT (see !VPEnums.h) are folded back into it here, so every gameplay
 	// decision below is made on exactly the same type as before they existed.
 	const InstantYieldType eLoggedType = iType;
 	iType = GetGameplayInstantYieldType(iType);
@@ -29532,20 +29271,11 @@ void CvPlayer::DoGreatPersonExpended(UnitTypes eGreatPersonUnit, CvUnit* pGreatP
 
 	if (MOD_EVENTS_GREAT_PEOPLE)
 	{
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_GreatPersonExpended, GetID(), pGreatPersonUnit->GetID(), eGreatPersonUnit, pGreatPersonUnit->getX(), pGreatPersonUnit->getY());
+		ScriptingEvents.GreatPersonExpended.Hook(GetID(), pGreatPersonUnit, eGreatPersonUnit, pGreatPersonUnit->getX(), pGreatPersonUnit->getY());
 	}
 	else
 	{
-		ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-		if (pkScriptSystem)
-		{
-			CvLuaArgsHandle args;
-			args->Push(GetID());
-			args->Push(eGreatPersonUnit);
-
-			bool bResult = false;
-			LuaSupport::CallHook(pkScriptSystem, "GreatPersonExpended", args.get(), bResult);
-		}
+		ScriptingEvents.GreatPersonExpended_Vanilla.Hook(GetID(), eGreatPersonUnit);
 	}
 }
 
@@ -31089,12 +30819,12 @@ void CvPlayer::ChangeGreatMerchantExtraLuxuries(int iChange)
 // JFD
 void CvPlayer::SetPiety(int iValue)
 {
-	GAMEEVENTINVOKE_HOOK(GAMEEVENT_PietyChanged, GetID(), GetPiety(), iValue);
+	ScriptingEvents.PietyChange.Hook(GetID(), GetPiety(), iValue);
 	m_iJFDPiety = iValue;
 }
 void CvPlayer::ChangePiety(int iValue)
 {
-	GAMEEVENTINVOKE_HOOK(GAMEEVENT_PietyChanged, GetID(), GetPiety(), iValue);
+	ScriptingEvents.PietyChange.Hook(GetID(), GetPiety(), iValue);
 	m_iJFDPiety += iValue;
 	if(m_iJFDPiety > GC.getGame().getGameSpeedInfo().getPietyMax())
 	{
@@ -31115,12 +30845,12 @@ int CvPlayer::GetPietyRate() const
 }
 void CvPlayer::SetPietyRate(int iValue)
 {
-	GAMEEVENTINVOKE_HOOK(GAMEEVENT_PietyRateChanged, GetID(), GetPietyRate(), iValue);
+	ScriptingEvents.PietyRateChange.Hook(GetID(), GetPietyRate(), iValue);
 	m_iJFDPietyRate = iValue;
 }
 void CvPlayer::ChangePietyRate(int iValue)
 {
-	GAMEEVENTINVOKE_HOOK(GAMEEVENT_PietyRateChanged, GetID(), GetPietyRate(), iValue);
+	ScriptingEvents.PietyRateChange.Hook(GetID(), GetPietyRate(), iValue);
 	m_iJFDPietyRate += iValue;
 }
 int CvPlayer::GetTurnsSinceConversion() const
@@ -31157,7 +30887,7 @@ bool CvPlayer::HasSecularized() const
 }
 void CvPlayer::SetHasSecularized(bool bValue)
 {
-	GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerSecularizes, GetID(), GetReligions()->GetStateReligion(), bValue);
+	ScriptingEvents.PlayerSecularizes.Hook(GetID(), GetReligions()->GetStateReligion(), bValue);
 	m_bJFDSecularized = bValue;
 }
 bool CvPlayer::IsPagan()
@@ -31180,7 +30910,7 @@ void CvPlayer::SetSovereignty(int iValue)
 
 void CvPlayer::SetGovernment(int iValue)
 {
-	GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerAdoptsGovernment, GetID(), iValue);
+	ScriptingEvents.PlayerAdoptsGovernment.Hook(GetID(), iValue);
 	m_iJFDGovernment = iValue;
 }
 int CvPlayer::GetGovernment() const
@@ -31195,7 +30925,7 @@ bool CvPlayer::HasGovernment()
 void CvPlayer::ChangeReformCooldown(int iValue)
 {
 	m_iJFDReformCooldown += iValue;
-	GAMEEVENTINVOKE_HOOK(GAMEEVENT_ReformCooldownChanges, GetID(), GetReformCooldown());
+	ScriptingEvents.ReformCooldownChanges.Hook(GetID(), GetReformCooldown());
 }
 int CvPlayer::GetReformCooldown() const
 {
@@ -31206,13 +30936,13 @@ void CvPlayer::SetReformCooldown(int iValue, bool bNoEvent)
 	m_iJFDReformCooldown = iValue;
 	if(!bNoEvent)
 	{
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_ReformCooldownChanges, GetID(), GetReformCooldown());
+		ScriptingEvents.ReformCooldownChanges.Hook(GetID(), GetReformCooldown());
 	}
 }
 
 void CvPlayer::ChangeReformCooldownRate(int iValue)
 {
-	GAMEEVENTINVOKE_HOOK(GAMEEVENT_ReformCooldownRateChanges, GetID(), iValue);
+	ScriptingEvents.ReformCooldownRateChanges.Hook(GetID(), iValue);
 	m_iJFDReformCooldownRate += iValue;
 }
 int CvPlayer::GetReformCooldownRate() const
@@ -31221,14 +30951,14 @@ int CvPlayer::GetReformCooldownRate() const
 }
 void CvPlayer::SetReformCooldownRate(int iValue)
 {
-	GAMEEVENTINVOKE_HOOK(GAMEEVENT_ReformCooldownRateChanges, GetID(), iValue);
+	ScriptingEvents.ReformCooldownRateChanges.Hook(GetID(), iValue);
 	m_iJFDReformCooldownRate = iValue;
 }
 
 void CvPlayer::ChangeGovernmentCooldown(int iValue)
 {
 	m_iJFDGovernmentCooldown += iValue;
-	GAMEEVENTINVOKE_HOOK(GAMEEVENT_GovernmentCooldownChanges, GetID(), GetGovernmentCooldown());
+	ScriptingEvents.GovernmentCooldownChanges.Hook(GetID(), GetGovernmentCooldown());
 }
 int CvPlayer::GetGovernmentCooldown() const
 {
@@ -31239,13 +30969,13 @@ void CvPlayer::SetGovernmentCooldown(int iValue, bool bNoEvent)
 	m_iJFDGovernmentCooldown = iValue;
 	if(!bNoEvent)
 	{
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_GovernmentCooldownChanges, GetID(), GetGovernmentCooldown());
+		ScriptingEvents.GovernmentCooldownChanges.Hook(GetID(), GetGovernmentCooldown());
 	}
 }
 
 void CvPlayer::ChangeGovernmentCooldownRate(int iValue)
 {
-	GAMEEVENTINVOKE_HOOK(GAMEEVENT_GovernmentCooldownRateChanges, GetID(), iValue);
+	ScriptingEvents.GovernmentCooldownRateChanges.Hook(GetID(), iValue);
 	m_iJFDGovernmentCooldownRate += iValue;
 }
 int CvPlayer::GetGovernmentCooldownRate() const
@@ -31254,7 +30984,7 @@ int CvPlayer::GetGovernmentCooldownRate() const
 }
 void CvPlayer::SetGovernmentCooldownRate(int iValue)
 {
-	GAMEEVENTINVOKE_HOOK(GAMEEVENT_GovernmentCooldownRateChanges, GetID(), iValue);
+	ScriptingEvents.GovernmentCooldownRateChanges.Hook(GetID(), iValue);
 	m_iJFDGovernmentCooldownRate = iValue;
 }
 
@@ -31330,11 +31060,11 @@ void CvPlayer::SetCurrency(int iValue)
 {
 	if(!HasCurrency())
 	{
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerAdoptsCurrency, GetID(), iValue, -1);
+		ScriptingEvents.PlayerAdoptsCurrency.Hook(GetID(), iValue, -1);
 	}
 	else
 	{
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerAdoptsCurrency, GetID(), iValue, GetCurrency());
+		ScriptingEvents.PlayerAdoptsCurrency.Hook(GetID(), iValue, GetCurrency());
 	}
 	m_iJFDCurrency = iValue;
 }
@@ -33739,8 +33469,7 @@ void CvPlayer::disassembleSpaceship(CvPlot* pPlot)
 		if (pPlot)
 		{
 			CUSTOMLOG("Removing launch pad at (%i, %i)", pPlot->getX(), pPlot->getY());
-			CvInterfacePtr<ICvPlot1> pDllPlot(new CvDllPlot(pPlot));
-			gDLL->GameplaySpaceshipEdited(pDllPlot.get(), 0x0000); // Remove the launch pad
+			gEvents->SpaceshipEdited(*pPlot, 0x0000); // Remove the launch pad
 		}
 	}
 }
@@ -34466,8 +34195,7 @@ void CvPlayer::setTurnActive(bool bNewValue, bool bDoTurn) // R: bDoTurn default
 				{
 					if (getCapitalCity())
 					{
-						CvInterfacePtr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(getCapitalCity()->plot());
-						GC.GetEngineUserInterface()->lookAt(pDllPlot.get(), CAMERALOOKAT_NORMAL);
+						gUI->lookAt(*getCapitalCity()->plot(), CAMERALOOKAT_NORMAL);
 					}
 				}
 			}
@@ -34518,7 +34246,7 @@ void CvPlayer::setTurnActive(bool bNewValue, bool bDoTurn) // R: bDoTurn default
 				OutputDebugString(infoStream.str().c_str());
 			*/
 
-			DLLUI->PublishPlayerTurnStatus(DLLUIClass::TURN_START, GetID());
+			DLLUI->PublishPlayerTurnStatus(TurnStatus::TURN_START, GetID());
 
 			if(bDoTurn)
 			{
@@ -34613,21 +34341,12 @@ void CvPlayer::setTurnActive(bool bNewValue, bool bDoTurn) // R: bDoTurn default
 
 			if (MOD_EVENTS_RED_TURN)
 			{
-				ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-				if(pkScriptSystem)
-				{
-					CvLuaArgsHandle args;
-
-					args->Push(GetID());
-
-					bool bResult = false;
-					LuaSupport::CallHook(pkScriptSystem, "PlayerEndTurnInitiated", args.get(), bResult);
-				}
+				ScriptingEvents.PlayerEndTurnInitiated.Hook(GetID());
 			}
 
 			if (MOD_EVENTS_PLAYER_TURN)
 			{
-				GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerDoneTurn, GetID());
+				ScriptingEvents.PlayerDoneTurn.Hook(GetID());
 			}
 
 			if (!kGame.isGameMultiPlayer() || !kGame.isSimultaneousTeamTurns())
@@ -34676,19 +34395,10 @@ void CvPlayer::setTurnActive(bool bNewValue, bool bDoTurn) // R: bDoTurn default
 
 			if (MOD_EVENTS_RED_TURN)
 			{
-				ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-				if(pkScriptSystem)
-				{
-					CvLuaArgsHandle args;
-
-					args->Push(GetID());
-
-					bool bResult = false;
-					LuaSupport::CallHook(pkScriptSystem, "PlayerEndTurnCompleted", args.get(), bResult);
-				}
+				ScriptingEvents.PlayerEndTurnCompleted.Hook(GetID());
 			}
 
-			DLLUI->PublishPlayerTurnStatus(DLLUIClass::TURN_END, GetID());
+			DLLUI->PublishPlayerTurnStatus(TurnStatus::TURN_END, GetID());
 		}
 	}
 	else
@@ -35280,24 +34990,6 @@ bool CvPlayer::IsAITeammateOfHuman() const
 PlayerColorTypes CvPlayer::getPlayerColor() const
 {
 	return CvPreGame::playerColor(GetID());
-}
-
-const CvColorA& CvPlayer::getPlayerTextColor() const
-{
-	PRECONDITION(getPlayerColor() != NO_PLAYERCOLOR, "getPlayerColor() is not expected to be equal with NO_PLAYERCOLOR");
-	CvPlayerColorInfo* pkPlayerColorInfo = GC.GetPlayerColorInfo(getPlayerColor());
-	CvColorInfo* pkColorInfo = NULL;
-	if(pkPlayerColorInfo)
-	{
-		ColorTypes eTextColor = static_cast<ColorTypes>(pkPlayerColorInfo->GetColorTypeText());
-		pkColorInfo = GC.GetColorInfo(eTextColor);
-		if(pkColorInfo)
-			return pkColorInfo->GetColor();
-	}
-
-	//Default to black text if no color exists.
-	static CvColorA black(0,0,0,1.0f);
-	return black;
 }
 
 int CvPlayer::getSeaPlotYield(YieldTypes eIndex) const
@@ -37034,7 +36726,7 @@ void CvPlayer::SetGetsScienceFromPlayer(PlayerTypes ePlayer, bool bNewValue)
 /// Player spending too much cash?
 void CvPlayer::DoBankruptcy()
 {
-	if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_PlayerCanDisband, GetID()) == GAMEEVENTRETURN_FALSE)
+	if (!ScriptingEvents.PlayerCanDisband.TestAll(GetID()))
 		return;
 
 	if (!isMajorCiv())
@@ -42213,6 +41905,12 @@ CvCity* CvPlayer::getCity(int iID) const
 	return(m_cities.Get(iID));
 }
 
+//	--------------------------------------------------------------------------------
+CvCity* CvPlayer::getCityByIndex(int iIndex) const
+{
+	return m_cities.GetAt(iIndex);
+}
+
 CvCity* CvPlayer::addCity()
 {
 	m_iNumUnitsSuppliedCached = -1;
@@ -42599,6 +42297,12 @@ CvUnit* CvPlayer::getUnit(int iID) const
 	return pUnit;
 }
 
+//	--------------------------------------------------------------------------------
+CvUnit* CvPlayer::getUnitByIndex(int iIndex) const
+{
+	return m_units.GetAt(iIndex);
+}
+
 CvUnit* CvPlayer::addUnit()
 {
 	CvUnit* pResult = m_units.Add(GetNextObjectID());
@@ -42625,7 +42329,7 @@ void CvPlayer::deleteUnit(int iID)
 			{
 				CvString msg; CvString::format(msg, "*** PLOT UNIT DESYNC *** deleteUnit: unit (owner %d, id %d) is still on plot (%d,%d) when being deleted from player!",
 					GetID(), iID, pPlot->getX(), pPlot->getY());
-				gGlobals.getDLLIFace()->sendChat(msg, CHATTARGET_ALL, NO_PLAYER);
+				gNetwork->sendChat(msg.c_str(), CHATTARGET_ALL, NO_PLAYER);
 			}
 		}
 	}
@@ -43922,7 +43626,7 @@ void CvPlayer::LogBuildingInstantYields(InstantYieldType iType, CvCity* pLoopCit
 	case INSTANT_YIELD_TYPE_BIRTH:             szEvent = "Birth"; break;
 	case INSTANT_YIELD_TYPE_POLICY_UNLOCK:     szEvent = "PolicyUnlock"; break;
 	case INSTANT_YIELD_TYPE_INSTANT:           szEvent = "Instant"; break;
-	// Logging-only refinements of INSTANT (CvEnums.h). Only the two building-sourced ones ever arrive
+	// Logging-only refinements of INSTANT (!VPEnums.h). Only the two building-sourced ones ever arrive
 	// with a building; the rest fall out below at the single-building guard, exactly as INSTANT did.
 	case INSTANT_YIELD_TYPE_BUILDING_COMPLETED:     szEvent = "BuildingCompleted"; break;
 	case INSTANT_YIELD_TYPE_SCIENCE_BUILDING_BOOST: szEvent = "ScienceBuildingBoost"; break;
@@ -49704,17 +49408,6 @@ bool CvPlayer::IsEverConqueredBy(PlayerTypes ePlayer)
 	return m_bfEverConqueredBy.GetBit(ePlayer);
 }
 
-//	------------------------------------------------------------------------------------------------
-const CvSyncArchive<CvPlayer>& CvPlayer::getSyncArchive() const
-{
-	return m_syncArchive;
-}
-
-CvSyncArchive<CvPlayer>& CvPlayer::getSyncArchive()
-{
-	return m_syncArchive;
-}
-
 //	-----------------------------------------------------------------------------------------------
 bool CvPlayer::isLocalPlayer() const
 {
@@ -49790,9 +49483,6 @@ void CvPlayer::reconnected()
 
 	if(isMultiplayer && !isLocalPlayer())
 	{
-		FAutoArchive& archive = getSyncArchive();
-		archive.clearDelta();
-
 		Localization::String connectString = Localization::Lookup("TXT_KEY_PLAYER_CONNECTING");
 		connectString << getNameKey();
 
@@ -49839,10 +49529,9 @@ bool CvPlayer::hasUnitsThatNeedAIUpdate() const
 	return false;
 }
 
-std::string CvPlayer::debugDump(const FAutoVariableBase& var) const
+std::string CvPlayer::debugDump(const std::string& varName) const
 {
 	std::ostringstream result;
-	std::string varName = var.name();
 	
 	// Player identity
 	result << "Player: ";
@@ -49927,11 +49616,6 @@ std::string CvPlayer::debugDump(const FAutoVariableBase& var) const
 	return result.str();
 }
 
-std::string CvPlayer::stackTraceRemark(const FAutoVariableBase& /*var*/) const
-{
-	return EmptyString;
-}
-
 bool CvPlayer::hasTurnTimerExpired()
 {//Indicates if this player's turn time has elapsed.
 	return GC.getGame().hasTurnTimerExpired(GetID());
@@ -49995,15 +49679,7 @@ void CvPlayer::GatherPerTurnReplayStats(int iGameTurn)
 #if !defined(FINAL_RELEASE) || defined(VPDEBUG)
 	cvStopWatch watch("Replay Stat Recording");
 #endif
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
-	{
-		CvLuaArgsHandle args;
-		args->Push(GetID());
-
-		bool bResult = false;
-		LuaSupport::CallHook(pkScriptSystem, "GatherPerTurnReplayStats", args.get(), bResult);
-	}
+	ScriptingEvents.GatherPerTurnReplayStats.Hook(GetID());
 
 	//Only record the following statistics if the player is alive.
 	if(isAlive())

@@ -11,15 +11,19 @@
   * It is possible to use a recent IDE like Visual Studio 2022 Community as your development environment
 * If prompted on loading the solution file whether you want to retarget projects, select "No Upgrade" for both options and continue
 * If you encounter an "unexpected precompiler header error", install [this hotfix](http://thehotfixshare.net/board/index.php?autocom=downloads&showfile=11640)
+* The build makes two DLLs, and the game needs both in the folder of the mod "(1) Community Patch":
+  * `CvGameCore_Expansion2.dll` (project `LegacyBridge`, folder `GameCoreBridge32`) is what the game loads. It needs the game's own libraries.
+  * `vpcore32.dll` (project `VoxPopuli`, folder `CvGameCoreDLL_Expansion2`) is the game core. The first DLL loads it from its own folder. The two must come from the same build.
 * A tutorial with visual aids has been posted [here](https://forums.civfanatics.com/threads/how-to-compile-the-vox-populi-dll.665916/), courtesy of ASCII Guy
 * To build the 43 Civ version of the DLL:
-  * Open the file `CvGameCoreDLLUtil\include\CustomModsGlobal.h`
+  * Open the file `GameCoreInterface\!VPConstants.h`
   * Remove everything **before** the `#` in this line: `// #define MOD_GLOBAL_MAX_MAJOR_CIVS (43)`
   * Save the file.
 * Release builds use Whole Program Optimization: after pass 1 the linker generates all the code on one core, which takes several minutes while link.exe grows to about 700 MB. That is normal, so let it finish; there is no need to turn Whole Program Optimization off (the released DLL is built with it).
   * If link.exe instead stays at about 190 MB with no CPU use, see [Build hangs at end of pass 1](docs/build-toolchain.md#build-hangs-at-end-of-pass-1-release-builds)
 * If the compiler stops responding at the end of pass 2, try deleting the hidden .vs folder as well as the BuildOutput/BuildTemp folders in the project directory, then reopening the solution file.
 * There are also clang-based build scripts available (`build_vp_clang.py` for local dev, `build_vp_clang_sdk.py` for CI). See the [Build Toolchain Guide](docs/build-toolchain.md#alternative-clang-build) for details.
+* `build_vp_core64.py` builds the gamecore alone as a 64-bit library (`clang-output/Release-win64/vpcore64.dll` or, on Linux, `clang-output/Release-linux64/libvpcore64.so`), for programs that bring their own engine (`GameCoreInterface`). The game cannot load it. Such a program has to call `IGameCore::uninit` before it ends.
 
 **Note for contributors:** Please verify your changes compile without new warnings in both MSVC and clang builds before submitting a PR. CI runs both compilers.
 
@@ -38,7 +42,13 @@
   * `AIPerfLog`
   * `BuilderAILog`
   * `PlayerAndCityAILogSplit`
-* Make sure to save your changes! Enabling logging only needs to be done once every time the game is installed.
+* To keep the logs of your last games, add these lines at the end of the same file (3 = the number of games to keep):
+  ```ini
+  [Vox Populi]
+  KeepLogs = 3
+  ```
+  The game empties its log files every time it starts, so without this the logs of a game are lost once the game is started again. With it, each game's logs are also copied to `My Games\Sid Meier's Civilization 5\LogsArchive\<date and time the game was started>`, including after a crash.
+* Close the game before you edit the file, then save your changes. The game rewrites `config.ini` when it exits, so changes made while it is running are lost. Enabling logging only needs to be done once every time the game is installed.
 * The log files will now be written to `My Games\Sid Meier's Civilization 5\Logs`
   * Place them in a `.zip` file and attach them to your bug report!
 
@@ -52,7 +62,7 @@
 
 ### To debug the GameCoreDLL
 * Use Visual Studio to build the `DEBUG` configuration of the project (as opposed to the `RELEASE` config)
-* Place the generated `.dll` and `.pdb` file (from the `BuildOutput` folder) in the mods folder (Community Patch Core), replacing the dll there.
+* Place both generated `.dll` files and their `.pdb` files (from the `BuildOutput` folder) in the mods folder (Community Patch Core), replacing the dlls there.
 * Start Civ V and load the mod
 * Make sure Visual Studio is open with the solution file loaded
 * In the Visual Studio debugger menu select "Attach to process" and pick `Civilization5.exe`
@@ -116,7 +126,7 @@ do the following:
   selected (you can find its' id under the "Continue" button in main toolbar).
 - Under the "Settings" uncheck "Show Just My Code", leave only "Show Native Code".
 - Click on "Open details ..." text and select "Modules" as current view.
-- Now you can expand `cvgamecore_expansion2` and there you will notice all the data you 
+- Now you can expand `vpcore32` and there you will notice all the data you 
   need. There you can navigate between functions, switch between different views and so 
   on.
 

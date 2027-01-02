@@ -13,12 +13,7 @@
 #include "CvUnit.h"
 //#include "CvGameCoreStructs.h"
 #include "CvGameCoreEnumSerialization.h"
-#include "CvEnumSerialization.h"
-#include "FStlContainerSerialization.h"
 #include "CvTypes.h"
-
-// include this after all other headers!
-#include "LintFree.h"
 
 template<typename VoteSelectionSubDataT, typename Visitor>
 void VoteSelectionSubData::Serialize(VoteSelectionSubDataT& voteSelectionSubData, Visitor& visitor)
@@ -348,41 +343,39 @@ int CvCombatInfo::getDamageInflicted(BattleUnitTypes unitType) const
 	checkBattleUnitType(unitType);
 	int iDamage = m_iDamageInflicted[unitType];
 
-	if (MOD_EVENTS_BATTLES_DAMAGE)
+	// Not for a side that nobody fights on, such as a missing interceptor
+	if (MOD_EVENTS_BATTLES_DAMAGE && (m_pCities[unitType] || m_pUnits[unitType]))
 	{
-		int iValue = 0;
-		if (GAMEEVENTINVOKE_VALUE(iValue, GAMEEVENT_BattleDamageDelta, unitType, iDamage) == GAMEEVENTRETURN_VALUE)
+		int iValue = ScriptingEvents.BattleDamageDelta.Accumulate(unitType, iDamage);
+		if (iValue < 0)
 		{
-			if (iValue < 0)
+			// Decreasing the amount of damage, in which case it can't be more than the amount inflicted (as that's called 'healing'!)
+			if (iDamage + iValue < 0)
 			{
-				// Decreasing the amount of damage, in which case it can't be more than the amount inflicted (as that's called 'healing'!)
-				if (iDamage + iValue < 0)
-				{
-					iValue = -iDamage;
-				}
+				iValue = -iDamage;
 			}
-			else if (iValue > 0)
-			{
-				// Increasing the amount of damage, in which case we can't exceed unit/city hit points
-				CvCity* pCity = m_pCities[unitType];
-				if (pCity)
-				{
-					if (iDamage + iValue + pCity->getDamage() > pCity->GetMaxHitPoints())
-					{
-						iValue = pCity->GetMaxHitPoints() - pCity->getDamage() - iDamage;
-					}
-				}
-				else
-				{
-					if (iDamage + iValue > m_pUnits[unitType]->GetCurrHitPoints())
-					{
-						iValue = m_pUnits[unitType]->GetCurrHitPoints() - iDamage;
-					}
-				}
-			}
-
-			iDamage += iValue;
 		}
+		else if (iValue > 0)
+		{
+			// Increasing the amount of damage, in which case we can't exceed unit/city hit points
+			CvCity* pCity = m_pCities[unitType];
+			if (pCity)
+			{
+				if (iDamage + iValue + pCity->getDamage() > pCity->GetMaxHitPoints())
+				{
+					iValue = pCity->GetMaxHitPoints() - pCity->getDamage() - iDamage;
+				}
+			}
+			else
+			{
+				if (iDamage + iValue > m_pUnits[unitType]->GetCurrHitPoints())
+				{
+					iValue = m_pUnits[unitType]->GetCurrHitPoints() - iDamage;
+				}
+			}
+		}
+
+		iDamage += iValue;
 	}
 
 	return iDamage;
@@ -495,19 +488,19 @@ void CvCombatInfo::setAttackNuclearLevel(int iNuclearDamageLevel)
 	m_iNuclearDamageLevel = iNuclearDamageLevel;
 }
 
-const CvCombatMemberEntry* CvCombatInfo::getCombatMember(BattleUnitTypes unitType) const
+const CombatMemberEntry* CvCombatInfo::getCombatMember(BattleUnitTypes unitType) const
 {
 	if((int)unitType < (int)BATTLE_UNIT_COUNT)
 		return &m_kCombatMembers[unitType];
 	return NULL;
 }
 
-CvCombatMemberEntry* CvCombatInfo::getDamageMembers()
+CombatMemberEntry* CvCombatInfo::getDamageMembers()
 {
 	return &m_kDamageMembers[0];
 }
 
-const CvCombatMemberEntry* CvCombatInfo::getDamageMembers() const
+const CombatMemberEntry* CvCombatInfo::getDamageMembers() const
 {
 	return &m_kDamageMembers[0];
 }
@@ -529,13 +522,13 @@ void CvCombatInfo::setDamageMemberCount(int iDamageMemberCount)
 }
 
 //------------------------------------------------------------------------------------------------
-const std::vector<CvCombatMemberEntry>& CvCombatInfo::getExtraDamageMembers() const
+const std::vector<CombatMemberEntry>& CvCombatInfo::getExtraDamageMembers() const
 {
 	return m_vExtraDamageMembers;
 }
 
 //------------------------------------------------------------------------------------------------
-void CvCombatInfo::setExtraDamageMembers(const std::vector<CvCombatMemberEntry>& vExtraDamageMembers)
+void CvCombatInfo::setExtraDamageMembers(const std::vector<CombatMemberEntry>& vExtraDamageMembers)
 {
 	m_vExtraDamageMembers = vExtraDamageMembers;
 }

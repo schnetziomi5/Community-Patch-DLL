@@ -6,6 +6,9 @@
 //!
 //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 #pragma once
+#if defined(BUILD_VP_BRIDGE32) && !defined(I_REALLY_NEED_LEGACY_ACCESS)
+#error "CvEnums.h is legacy. The bridge uses GameCoreInterface/!VPEnums.h."
+#endif
 #ifndef CVENUMS_H
 #define CVENUMS_H
 

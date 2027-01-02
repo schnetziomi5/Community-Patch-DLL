@@ -28,6 +28,15 @@
 #include "CvGameCoreUtils.h"
 #include "CvEnumMap.h"
 
+// Flags for CvMap::syncRandPlot
+#define RANDPLOT_LAND (0x00000001)
+#define RANDPLOT_UNOWNED (0x00000002)
+#define RANDPLOT_ADJACENT_UNOWNED (0x00000004)
+#define RANDPLOT_ADJACENT_LAND (0x00000008)
+#define RANDPLOT_PASSIBLE (0x00000010)
+#define RANDPLOT_NOT_VISIBLE_TO_CIV (0x00000020)
+#define RANDPLOT_NOT_CITY (0x00000040)
+
 //////////////////////////////////////////////////////////////////////////
 // CvLandmass is a contiguous set of land (or water) plots
 // CvLandmass can have multiple CvAreas which are separated by isthmuses or mountain ranges
@@ -182,6 +191,27 @@ class CvPlotManager;
 typedef std::set<CvPlot*, PrSortByPlotIndex> DeferredFogPlots;
 typedef std::map<PlayerTypes, std::map<int, int>> UnitKillCount;
 
+//! Size and shape of a new map
+struct MapInitData
+{
+	int m_iGridW;
+	int m_iGridH;
+	int m_iTopLatitude;
+	int m_iBottomLatitude;
+
+	bool m_bWrapX;
+	bool m_bWrapY;
+
+	MapInitData(int iGridW = 0, int iGridH = 0, int iTopLatitude = 90, int iBottomLatitude = -90, bool bWrapX = true, bool bWrapY = false) 
+		: m_iGridW(iGridW)
+		, m_iGridH(iGridH)
+		, m_iTopLatitude(iTopLatitude)
+		, m_iBottomLatitude(iBottomLatitude)
+		, m_bWrapX(bWrapX)
+		, m_bWrapY(bWrapY)
+	{}
+};
+
 //
 // CvMap
 //
@@ -193,9 +223,9 @@ public:
 	CvMap();
 	virtual ~CvMap();
 
-	void init(CvMapInitData* pInitInfo = NULL);
+	void init(MapInitData* pInitInfo = NULL);
 	void setupGraphical();
-	void reset(CvMapInitData* pInitInfo);
+	void reset(MapInitData* pInitInfo);
 	void uninit();
 
 protected:

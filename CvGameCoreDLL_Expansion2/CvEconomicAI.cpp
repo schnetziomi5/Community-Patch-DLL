@@ -8,7 +8,6 @@
 
 #include "CvGameCoreDLLPCH.h"
 #include "CvEconomicAI.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvMinorCivAI.h"
 #include "CvGrandStrategyAI.h"
@@ -23,9 +22,6 @@
 #include "CvGameCoreEnumSerialization.h"
 #include "CvInternalGameCoreUtils.h"
 #include "SqliteLoggerRegistrations.h"
-
-// must be included after all other headers
-#include "LintFree.h"
 
 FDataStream& operator>>(FDataStream& loadFrom, PurchaseType& writeTo)
 {
@@ -665,24 +661,9 @@ void CvEconomicAI::DoTurn()
 				}
 
 				// Check Lua hook
-				ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-				if(pkScriptSystem && bStrategyShouldBeActive)
+				if (bStrategyShouldBeActive && !ScriptingEvents.EconomicStrategyCanActivate.TestAll(iStrategiesLoop, m_pPlayer->GetID()))
 				{
-					CvLuaArgsHandle args;
-					args->Push(iStrategiesLoop);
-					args->Push(m_pPlayer->GetID());
-
-					// Attempt to execute the game events.
-					// Will return false if there are no registered listeners.
-					bool bResult = false;
-					if(LuaSupport::CallTestAll(pkScriptSystem, "EconomicStrategyCanActivate", args.get(), bResult))
-					{
-						// Check the result.
-						if(!bResult)
-						{
-							bStrategyShouldBeActive = false;
-						}
-					}
+					bStrategyShouldBeActive = false;
 				}
 			}
 
@@ -3371,7 +3352,7 @@ void CvEconomicAI::DoHurry()
 							pSelectedCity->SetBuildingPurchaseCooldown(pkBuildingInfo->GetCooldown());
 							if (MOD_EVENTS_CITY)
 							{
-								GAMEEVENTINVOKE_HOOK(GAMEEVENT_CityConstructed, pSelectedCity->getOwner(), pSelectedCity->GetID(), eBuildingType, true, false);
+								ScriptingEvents.CityConstructed.Hook(pSelectedCity->getOwner(), pSelectedCity, eBuildingType, true, false);
 							}
 							pSelectedCity->CleanUpQueue();
 						}

@@ -11,7 +11,6 @@
 #include "CvGameCoreUtils.h"
 #include "CvAStar.h"
 #include "CvEconomicAI.h"
-#include "CvEnumSerialization.h"
 #include "CvUnitCombat.h"
 #include "CvGrandStrategyAI.h"
 #include "cvStopWatch.h"
@@ -24,7 +23,6 @@
 #include <iomanip>
 #include <sstream>
 #include <cmath>
-#include "LintFree.h"
 
 //for easier debugging
 #ifdef VPDEBUG
@@ -385,7 +383,7 @@ void CvTacticalAI::UpdateVisibilityFromUnits(CvPlot* pPlot)
 				{
 					CvString msg; CvString::format(msg, "*** PLOT UNIT DESYNC *** UpdateVisibilityFromUnits: NULL unit at index %d on plot (%d,%d). Plot reports %d units.",
 						iI, pPlot->getX(), pPlot->getY(), pPlot->getNumUnits());
-					gGlobals.getDLLIFace()->sendChat(msg, CHATTARGET_ALL, NO_PLAYER);
+					gNetwork->sendChat(msg.c_str(), CHATTARGET_ALL, NO_PLAYER);
 				}
 				continue;
 			}
@@ -7604,7 +7602,7 @@ const STacticalAssignment* CvBasePosition::getLatestAssignment(int iUnitID) cons
 
 //try to detect simple permutations in the unit assigments which result in equivalent results
 //the caller knows that the first nShared assignments are the same in both positions, so they are not compared
-static bool positionIsEquivalent(const CvBasePosition* ref, const CvBasePosition* other, size_t nShared)
+bool positionIsEquivalent(const CvBasePosition* ref, const CvBasePosition* other, size_t nShared)
 {
 	const size_t nFirst = max(nShared, ref->getFirstInterestingAssignment());
 
@@ -10828,7 +10826,7 @@ bool CvTacticalPosition::makeNextAssignments(int iMaxBranches, int iMaxChoicesPe
 
 	//sometimes we want to do combo moves, ie swaps should have the combined score of two moves
 	//be generous when checking the candidates, so 5x the number of children we want in the end
-	const size_t iMaxCandidates = max(iMaxBranches * 5u, gOverAllChoices.size() / 2);
+	const size_t iMaxCandidates = max((size_t)(iMaxBranches * 5u), gOverAllChoices.size() / 2);
 	const size_t nChoices = gOverAllChoices.size();
 
 	// If every shortlisted move is blocked, keep looking until we have a candidate.
@@ -14229,11 +14227,10 @@ vector<STacticalAssignment> TacticalAIHelpers::FindBestUnitAssignments(
 			break;
 
 		//be a good citizen and let the UI run in between ... stupid design
-		if (iOldPauseCount!=iNewPauseCount && gDLL->HasGameCoreLock())
+		if (iOldPauseCount!=iNewPauseCount && Threading::hasWriteLock())
 		{
-			gDLL->ReleaseGameCoreLock();
+			Threading::LiftScope kLiftScope;
 			Sleep(1);
-			gDLL->GetGameCoreLock();
 		}
 
 		//did we run out of resources?
@@ -14722,11 +14719,10 @@ bool TacticalAIHelpers::AddSupportMoves(CvTacticalPosition& positionAfterCombatM
 			break;
 
 		//be a good citizen and let the UI run in between ... stupid design
-		if (iOldPauseCount != iNewPauseCount && gDLL->HasGameCoreLock())
+		if (iOldPauseCount != iNewPauseCount && Threading::hasWriteLock())
 		{
-			gDLL->ReleaseGameCoreLock();
+			Threading::LiftScope kLiftScope;
 			Sleep(1);
-			gDLL->GetGameCoreLock();
 		}
 	}
 

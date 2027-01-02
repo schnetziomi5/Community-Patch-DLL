@@ -15,15 +15,9 @@
 #include "CvGameCoreUtils.h"
 #include "CvMap.h"
 #include "CvPlot.h"
-#include "ICvDLLUserInterface.h"
 #include "CvAStar.h"
 #include "CvInfos.h"
-#include "CvEnumSerialization.h"
 #include "CvDiplomacyAI.h"
-#include "FStlContainerSerialization.h"
-
-// include after all other headers
-#include "LintFree.h"
 
 // Public Functions...
 

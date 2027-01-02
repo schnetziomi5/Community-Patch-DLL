@@ -17,29 +17,21 @@
 #include "CvInfos.h"
 #include "CvImprovementClasses.h"
 #include "CvAStar.h"
-#include "CvEnumSerialization.h"
 #include "CvCitySpecializationAI.h"
 #include "CvWonderProductionAI.h"
 #include "CvGrandStrategyAI.h"
 #include "cvStopWatch.h"
 #include "CvInternalGameCoreUtils.h"
 
-// must be included after all other headers
-#include "LintFree.h"
-
-OBJECT_VALIDATE_DEFINITION(CvCityAI)
-
 // Public Functions...
 CvCityAI::CvCityAI()
 {
-	OBJECT_ALLOCATED
 	AI_reset();
 }
 
 CvCityAI::~CvCityAI()
 {
 	AI_uninit();
-	OBJECT_DESTROYED
 }
 
 void CvCityAI::AI_init()
@@ -229,7 +221,7 @@ void CvCityAI::AI_DoEventChoice(CityEventTypes eChosenEvent)
 				pLog->Msg(strBaseString);
 			}
 			//Lua Hook
-			if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_OverrideAICityEventChoice, getOwner(), GetID(), eChosenEvent) == GAMEEVENTRETURN_TRUE) 
+			if (ScriptingEvents.OverrideAICityEventChoice.TestAll(getOwner(), this, eChosenEvent)) 
 			{
 				return;
 			}

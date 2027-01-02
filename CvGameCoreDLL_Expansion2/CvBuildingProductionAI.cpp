@@ -6,7 +6,6 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
-#include "CvGameCoreDLLUtil.h"
 #include "CvBuildingProductionAI.h"
 #include "CvInfosSerializationHelper.h"
 #include "CvGameCoreUtils.h"
@@ -16,8 +15,6 @@
 #include "CvGrandStrategyAI.h"
 #include "CvMilitaryAI.h"
 #include "CvTypes.h"
-// include after all other headers
-#include "LintFree.h"
 
 /// Constructor
 CvBuildingProductionAI::CvBuildingProductionAI(CvCity* m_pCity, CvCityBuildings* pCityBuildings):

@@ -6,9 +6,7 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
-#include "CvGameCoreDLLUtil.h"
 #include "CvInternalGameCoreUtils.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvGameTextMgr.h"
 #include "CvEconomicAI.h"
@@ -19,7 +17,6 @@
 
 #include <utility>
 
-#include "LintFree.h"
 #include "CvCultureClasses.h"
 
 //=====================================

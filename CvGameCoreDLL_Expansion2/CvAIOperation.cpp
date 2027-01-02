@@ -15,20 +15,15 @@
 #include "CvGameCoreUtils.h"
 #include "CvMap.h"
 #include "CvPlot.h"
-#include "ICvDLLUserInterface.h"
 #include "CvAStar.h"
 #include "CvInfos.h"
 #include "CvAIOperation.h"
 #include "CvEconomicAI.h"
 #include "CvDiplomacyAIEnums.h"
 #include "CvMilitaryAI.h"
-#include "CvEnumSerialization.h"
-#include "FStlContainerSerialization.h"
 #include "CvDiplomacyAI.h"
 #include "CvTypes.h"
 
-#define LINT_WARNINGS_ONLY
-#include "LintFree.h"
 // PUBLIC FUNCTIONS
 
 /// Constructor

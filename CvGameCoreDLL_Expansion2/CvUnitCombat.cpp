@@ -10,16 +10,9 @@
 #include "CvUnitCombat.h"
 #include "CvUnitMission.h"
 #include "CvGameCoreUtils.h"
-#include "ICvDLLUserInterface.h"
 #include "CvDiplomacyAI.h"
 #include "CvTypes.h"
 
-#include "CvDllCity.h"
-#include "CvDllUnit.h"
-#include "CvDllCombatInfo.h"
-
-// include this after all other headers
-#include "LintFree.h"
 
 #define POST_QUICK_COMBAT_DELAY	110
 #define POST_COMBAT_DELAY		1
@@ -54,7 +47,7 @@ static int GetPostCombatDelay()
 
 //	---------------------------------------------------------------------------
 // Find a object in the combat member array
-static CvCombatMemberEntry* FindCombatMember(CvCombatMemberEntry* pkArray, int iMembers, IDInfo kMember, CvCombatMemberEntry::MEMBER_TYPE eType)
+static CombatMemberEntry* FindCombatMember(CombatMemberEntry* pkArray, int iMembers, IDInfo kMember, CombatMemberEntry::MEMBER_TYPE eType)
 {
 	if(iMembers > 0)
 	{
@@ -74,14 +67,14 @@ static CvCombatMemberEntry* FindCombatMember(CvCombatMemberEntry* pkArray, int i
 
 //	---------------------------------------------------------------------------
 // Add a member to the combat array
-static CvCombatMemberEntry* AddCombatMember(CvCombatMemberEntry* pkArray, int* piMembers, int iMaxMembers, IDInfo kMember, CvCombatMemberEntry::MEMBER_TYPE eType, int iX, int iY, EraTypes eEra)
+static CombatMemberEntry* AddCombatMember(CombatMemberEntry* pkArray, int* piMembers, int iMaxMembers, IDInfo kMember, CombatMemberEntry::MEMBER_TYPE eType, int iX, int iY, EraTypes eEra)
 {
 	if(*piMembers < iMaxMembers)
 	{
 		int iCount = *piMembers;
 		if(!FindCombatMember(pkArray, iCount, kMember, eType))
 		{
-			CvCombatMemberEntry& kEntry = pkArray[iCount];
+			CombatMemberEntry& kEntry = pkArray[iCount];
 			kEntry.SetPlayer(kMember.eOwner);
 			kEntry.SetID(kMember.iID, eType);
 			kEntry.SetDamage(0);
@@ -98,20 +91,20 @@ static CvCombatMemberEntry* AddCombatMember(CvCombatMemberEntry* pkArray, int* p
 
 //	---------------------------------------------------------------------------
 // Add a unit member to the combat array
-static CvCombatMemberEntry* AddCombatMember(CvCombatMemberEntry* pkArray, int* piMembers, int iMaxMembers, CvUnit* pkMember)
+static CombatMemberEntry* AddCombatMember(CombatMemberEntry* pkArray, int* piMembers, int iMaxMembers, CvUnit* pkMember)
 {
 	if(pkMember)
-		return AddCombatMember(pkArray, piMembers, iMaxMembers, pkMember->GetIDInfo(), CvCombatMemberEntry::MEMBER_UNIT, pkMember->getX(), pkMember->getY(), GET_PLAYER(pkMember->getOwner()).GetCurrentEra());
+		return AddCombatMember(pkArray, piMembers, iMaxMembers, pkMember->GetIDInfo(), CombatMemberEntry::MEMBER_UNIT, pkMember->getX(), pkMember->getY(), GET_PLAYER(pkMember->getOwner()).GetCurrentEra());
 
 	return NULL;
 }
 
 //	---------------------------------------------------------------------------
 // Add a city member to the combat array
-static CvCombatMemberEntry* AddCombatMember(CvCombatMemberEntry* pkArray, int* piMembers, int iMaxMembers, CvCity* pkMember)
+static CombatMemberEntry* AddCombatMember(CombatMemberEntry* pkArray, int* piMembers, int iMaxMembers, CvCity* pkMember)
 {
 	if(pkMember)
-		return AddCombatMember(pkArray, piMembers, iMaxMembers, pkMember->GetIDInfo(), CvCombatMemberEntry::MEMBER_CITY, pkMember->getX(), pkMember->getY(), GET_PLAYER(pkMember->getOwner()).GetCurrentEra());
+		return AddCombatMember(pkArray, piMembers, iMaxMembers, pkMember->GetIDInfo(), CombatMemberEntry::MEMBER_CITY, pkMember->getX(), pkMember->getY(), GET_PLAYER(pkMember->getOwner()).GetCurrentEra());
 
 	return NULL;
 }
@@ -150,7 +143,7 @@ void CvUnitCombat::GenerateMeleeCombatInfo(CvUnit& kAttacker, CvUnit* pkDefender
 		{
 			//add the garrison as a bystander
 			int iDamageMembers = 0;
-			CvCombatMemberEntry* pkDamageEntry = AddCombatMember(pkCombatInfo->getDamageMembers(), &iDamageMembers, CvCombatInfo::getMaxDamageMemberCount(), pGarrison);
+			CombatMemberEntry* pkDamageEntry = AddCombatMember(pkCombatInfo->getDamageMembers(), &iDamageMembers, CvCombatInfo::getMaxDamageMemberCount(), pGarrison);
 			if(pkDamageEntry)
 			{
 				BATTLE_JOINED(pGarrison, BATTLE_UNIT_COUNT, false); // Bit of a fudge, as BATTLE_UNIT_COUNT happens to correspond to BATTLEUNIT_BYSTANDER
@@ -399,8 +392,7 @@ void CvUnitCombat::ResolveMeleeCombat(const CvCombatInfo& kCombatInfo, uint uiPa
 				kDefenderOwner.GetPlayerAchievements().KilledUnitWithUnit(pkDefender, pkAttacker);
 			}
 
-			CvInterfacePtr<ICvUnit1> pAttacker = GC.WrapUnitPointer(pkAttacker);
-			gDLL->GameplayUnitDestroyedInCombat(pAttacker.get());
+			gEvents->UnitDestroyedInCombat(*pkAttacker);
 
 			if(iActivePlayerID == pkAttacker->getOwner())
 			{
@@ -430,8 +422,7 @@ void CvUnitCombat::ResolveMeleeCombat(const CvCombatInfo& kCombatInfo, uint uiPa
 				kAttackerOwner.GetPlayerAchievements().KilledUnitWithUnit(pkAttacker, pkDefender);
 			}
 
-			CvInterfacePtr<ICvUnit1> pDefender = GC.WrapUnitPointer(pkDefender);
-			gDLL->GameplayUnitDestroyedInCombat(pDefender.get());
+			gEvents->UnitDestroyedInCombat(*pkDefender);
 
 			if(iActivePlayerID == pkAttacker->getOwner())
 			{
@@ -581,8 +572,7 @@ void CvUnitCombat::ResolveMeleeCombat(const CvCombatInfo& kCombatInfo, uint uiPa
 						{
 							if(GC.GetEngineUserInterface()->GetLengthSelectionList() > 1)
 							{
-								CvInterfacePtr<ICvUnit1> pDllAttacker = GC.WrapUnitPointer(pkAttacker);
-								GC.GetEngineUserInterface()->RemoveFromSelectionList(pDllAttacker.get());
+								gUI->removeFromSelectionList(*pkAttacker);
 							}
 						}
 					}
@@ -685,7 +675,7 @@ void CvUnitCombat::GenerateRangedCombatInfo(CvUnit& kAttacker, CvUnit* pkDefende
 		{
 			//add the garrison as a bystander
 			int iDamageMembers = 0;
-			CvCombatMemberEntry* pkDamageEntry = AddCombatMember(pkCombatInfo->getDamageMembers(), &iDamageMembers, CvCombatInfo::getMaxDamageMemberCount(), pGarrison);
+			CombatMemberEntry* pkDamageEntry = AddCombatMember(pkCombatInfo->getDamageMembers(), &iDamageMembers, CvCombatInfo::getMaxDamageMemberCount(), pGarrison);
 			if(pkDamageEntry)
 			{
 				BATTLE_JOINED(pGarrison, BATTLE_UNIT_COUNT, false); // Bit of a fudge, as BATTLE_UNIT_COUNT happens to correspond to BATTLEUNIT_BYSTANDER
@@ -863,7 +853,7 @@ void CvUnitCombat::ResolveRangedUnitVsCombat(const CvCombatInfo& kCombatInfo, ui
 	CvPlot* pkTargetPlot = kCombatInfo.getPlot();
 	ASSERT(pkTargetPlot);
 
-	ICvUserInterface2* pkDLLInterface = GC.GetEngineUserInterface();
+	LegacyUserInterfaceShim* pkDLLInterface = GC.GetEngineUserInterface();
 	CvString strBuffer;
 
 	if(pkTargetPlot)
@@ -1103,7 +1093,7 @@ void CvUnitCombat::ResolveRangedCityVsUnitCombat(const CvCombatInfo& kCombatInfo
 	ASSERT(pkTargetPlot);
 	ASSERT(!pkTargetPlot->isCity());
 
-	ICvUserInterface2* pkDLLInterface = GC.GetEngineUserInterface();
+	LegacyUserInterfaceShim* pkDLLInterface = GC.GetEngineUserInterface();
 	int iActivePlayerID = GC.getGame().getActivePlayer();
 
 	CvUnit* pkDefender = kCombatInfo.getUnit(BATTLE_UNIT_DEFENDER);
@@ -1266,8 +1256,7 @@ void CvUnitCombat::ResolveCityMeleeCombat(const CvCombatInfo& kCombatInfo, uint 
 		// Attacker died
 		else if (pkAttacker->IsDead())
 		{
-			CvInterfacePtr<ICvUnit1> pAttacker = GC.WrapUnitPointer(pkAttacker);
-			gDLL->GameplayUnitDestroyedInCombat(pAttacker.get());
+			gEvents->UnitDestroyedInCombat(*pkAttacker);
 			if(pkAttacker->getOwner() == iActivePlayerID)
 			{
 				strBuffer = GetLocalizedText("TXT_KEY_MISC_YOU_UNIT_DIED_ATTACKING_CITY", pkAttacker->m_strName.IsEmpty() ? pkAttacker->getNameKey() : (const char*) (pkAttacker->getName()).c_str(), pkDefender->getNameKey(), iAttackerDamageInflicted);
@@ -1512,7 +1501,7 @@ void CvUnitCombat::GenerateAirCombatInfo(CvUnit& kAttacker, CvUnit* pkDefender, 
 		{
 			//add the garrison as a bystander
 			int iDamageMembers = 0;
-			CvCombatMemberEntry* pkDamageEntry = AddCombatMember(pkCombatInfo->getDamageMembers(), &iDamageMembers, CvCombatInfo::getMaxDamageMemberCount(), pGarrison);
+			CombatMemberEntry* pkDamageEntry = AddCombatMember(pkCombatInfo->getDamageMembers(), &iDamageMembers, CvCombatInfo::getMaxDamageMemberCount(), pGarrison);
 			if(pkDamageEntry)
 			{
 				BATTLE_JOINED(pGarrison, BATTLE_UNIT_COUNT, false); // Bit of a fudge, as BATTLE_UNIT_COUNT happens to correspond to BATTLEUNIT_BYSTANDER
@@ -1647,7 +1636,7 @@ void CvUnitCombat::ResolveAirUnitVsCombat(const CvCombatInfo& kCombatInfo, uint 
 	CvPlot* pkTargetPlot = kCombatInfo.getPlot();
 	ASSERT(pkTargetPlot);
 
-	ICvUserInterface2* pkDLLInterface = GC.GetEngineUserInterface();
+	LegacyUserInterfaceShim* pkDLLInterface = GC.GetEngineUserInterface();
 	int iActivePlayerID = GC.getGame().getActivePlayer();
 	CvString strBuffer;
 
@@ -1684,8 +1673,7 @@ void CvUnitCombat::ResolveAirUnitVsCombat(const CvCombatInfo& kCombatInfo, uint 
 				// Attacker died
 				if(pkAttacker->IsDead())
 				{
-					CvInterfacePtr<ICvUnit1> pAttacker = GC.WrapUnitPointer(pkAttacker);
-					gDLL->GameplayUnitDestroyedInCombat(pAttacker.get());
+					gEvents->UnitDestroyedInCombat(*pkAttacker);
 
 					if (MOD_ENABLE_ACHIEVEMENTS)
 					{
@@ -2122,8 +2110,7 @@ void CvUnitCombat::ResolveAirSweep(const CvCombatInfo& kCombatInfo, uint uiParen
 			// Attacker died
 			if(bAttackerDead)
 			{
-				CvInterfacePtr<ICvUnit1> pAttacker = GC.WrapUnitPointer(pkAttacker);
-				gDLL->GameplayUnitDestroyedInCombat(pAttacker.get());
+				gEvents->UnitDestroyedInCombat(*pkAttacker);
 
 				if(iActivePlayerID == pkAttacker->getOwner())
 				{
@@ -2154,8 +2141,7 @@ void CvUnitCombat::ResolveAirSweep(const CvCombatInfo& kCombatInfo, uint uiParen
 			// Defender died
 			else if(bDefenderDead)
 			{
-				CvInterfacePtr<ICvUnit1> pDefender = GC.WrapUnitPointer(pkDefender);
-				gDLL->GameplayUnitDestroyedInCombat(pDefender.get());
+				gEvents->UnitDestroyedInCombat(*pkDefender);
 
 				if(iActivePlayerID == pkAttacker->getOwner())
 				{
@@ -2348,27 +2334,7 @@ void CvUnitCombat::GenerateNuclearCombatInfo(CvUnit& kAttacker, CvPlot& plot, Cv
 		}
 	}
 
-	if (MOD_EVENTS_NUCLEAR_DETONATION) 
-	{
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_NuclearDetonation, kAttacker.getOwner(), plot.getX(), plot.getY(), bWar, bBystander);
-	} 
-	else
-	{
-		ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-		if (pkScriptSystem) 
-		{	
-			CvLuaArgsHandle args;
-
-			args->Push(kAttacker.getOwner());
-			args->Push(plot.getX());
-			args->Push(plot.getY());
-			args->Push(bWar);
-			args->Push(bBystander);
-
-			bool bResult = false;
-			LuaSupport::CallHook(pkScriptSystem, "NuclearDetonation", args.get(), bResult);
-		}
-	}
+	ScriptingEvents.NuclearDetonation.Hook(kAttacker.getOwner(), plot.getX(), plot.getY(), bWar, bBystander);
 
 	kAttacker.setReconPlot(&plot);
 
@@ -2496,7 +2462,7 @@ void CvUnitCombat::GenerateNuclearCombatInfo(CvUnit& kAttacker, CvPlot& plot, Cv
 
 	// Set all of the units in the blast radius to defenders and calculate their damage.
 	// The engine is shown at most getMaxDamageMemberCount() of them; the rest are kept apart and take the damage all the same.
-	std::vector<CvCombatMemberEntry> vDamageMembers(CountNuclearExplosionVictims(&plot));
+	std::vector<CombatMemberEntry> vDamageMembers(CountNuclearExplosionVictims(&plot));
 	int iDamageMembers = vDamageMembers.empty() ? 0 : GenerateNuclearExplosionDamage(&plot, iNukeDamageLevel, &kAttacker, &vDamageMembers[0], (int)vDamageMembers.size());
 	int iShownMembers = std::min(iDamageMembers, CvCombatInfo::getMaxDamageMemberCount());
 	for (int i = 0; i < iShownMembers; i++)
@@ -2514,14 +2480,14 @@ void CvUnitCombat::GenerateNuclearCombatInfo(CvUnit& kAttacker, CvPlot& plot, Cv
 //	-------------------------------------------------------------------------------------
 uint CvUnitCombat::ApplyNuclearExplosionDamage(CvPlot* pkTargetPlot, int iDamageLevel, CvUnit* /* pkAttacker = NULL*/)
 {
-	std::vector<CvCombatMemberEntry> vDamageMembers(CountNuclearExplosionVictims(pkTargetPlot));
-	CvCombatMemberEntry* pkDamageMembers = vDamageMembers.empty() ? NULL : &vDamageMembers[0];
+	std::vector<CombatMemberEntry> vDamageMembers(CountNuclearExplosionVictims(pkTargetPlot));
+	CombatMemberEntry* pkDamageMembers = vDamageMembers.empty() ? NULL : &vDamageMembers[0];
 	int iDamageMembers = pkDamageMembers ? GenerateNuclearExplosionDamage(pkTargetPlot, iDamageLevel, NULL, pkDamageMembers, (int)vDamageMembers.size()) : 0;
 	return ApplyNuclearExplosionDamage(pkDamageMembers, iDamageMembers, NULL, pkTargetPlot, iDamageLevel);
 }
 
 //	-------------------------------------------------------------------------------------
-uint CvUnitCombat::ApplyNuclearExplosionDamage(const CvCombatMemberEntry* pkDamageArray, int iDamageMembers, CvUnit* pkAttacker, CvPlot* pkTargetPlot, int iDamageLevel)
+uint CvUnitCombat::ApplyNuclearExplosionDamage(const CombatMemberEntry* pkDamageArray, int iDamageMembers, CvUnit* pkAttacker, CvPlot* pkTargetPlot, int iDamageLevel)
 {
 	uint uiOpposingDamageCount = 0;
 	PlayerTypes eAttackerOwner = pkAttacker?pkAttacker->getOwner():NO_PLAYER;
@@ -2530,7 +2496,7 @@ uint CvUnitCombat::ApplyNuclearExplosionDamage(const CvCombatMemberEntry* pkDama
 	// Do all the units first
 	for(int i = 0; i < iDamageMembers; ++i)
 	{
-		const CvCombatMemberEntry& kEntry = pkDamageArray[i];
+		const CombatMemberEntry& kEntry = pkDamageArray[i];
 		if(kEntry.IsUnit())
 		{
 			CvUnit* pkUnit = GET_PLAYER(kEntry.GetPlayer()).getUnit(kEntry.GetUnitID());
@@ -2620,7 +2586,7 @@ uint CvUnitCombat::ApplyNuclearExplosionDamage(const CvCombatMemberEntry* pkDama
 	// Then the cities
 	for(int i = 0; i < iDamageMembers; ++i)
 	{
-		const CvCombatMemberEntry& kEntry = pkDamageArray[i];
+		const CombatMemberEntry& kEntry = pkDamageArray[i];
 		if(kEntry.IsCity())
 		{
 			CvCity* pkCity = GET_PLAYER(kEntry.GetPlayer()).getCity(kEntry.GetCityID());
@@ -2643,9 +2609,8 @@ uint CvUnitCombat::ApplyNuclearExplosionDamage(const CvCombatMemberEntry* pkDama
 
 				if(kEntry.GetFinalDamage() >= pkCity->GetMaxHitPoints() && !pkCity->IsOriginalCapital())
 				{
-					CvInterfacePtr<ICvCity1> pkDllCity(new CvDllCity(pkCity));
-					gDLL->GameplayCitySetDamage(pkDllCity.get(), 0, pkCity->getDamage()); // to stop the fires
-					gDLL->GameplayCityDestroyed(pkDllCity.get(), NO_PLAYER);
+					gEvents->CitySetDamage(*pkCity, 0, pkCity->getDamage()); // to stop the fires
+					gEvents->CityDestroyed(*pkCity, NO_PLAYER);
 
 					PlayerTypes eOldOwner = pkCity->getOwner();
 					pkCity->kill();
@@ -2789,7 +2754,7 @@ uint CvUnitCombat::ApplyNuclearExplosionDamage(const CvCombatMemberEntry* pkDama
 //	Generate nuclear explosion damage for all the units and cities in the radius of the specified plot.
 //	The attacker is optional - this is also called for a meltdown
 //	Returns the number of damaged entities (cities or units)
-int CvUnitCombat::GenerateNuclearExplosionDamage(CvPlot* pkTargetPlot, int iDamageLevel, CvUnit* pkAttacker, CvCombatMemberEntry* pkDamageArray, const int iMaxDamageMembers)
+int CvUnitCombat::GenerateNuclearExplosionDamage(CvPlot* pkTargetPlot, int iDamageLevel, CvUnit* pkAttacker, CombatMemberEntry* pkDamageArray, const int iMaxDamageMembers)
 {
 	const int iBlastRadius = /*2*/ range(GD_INT_GET(NUKE_BLAST_RADIUS), 1, 5);
 
@@ -2818,7 +2783,7 @@ int CvUnitCombat::GenerateNuclearExplosionDamage(CvPlot* pkTargetPlot, int iDama
 			{
 				CvCity* pLoopCity = pLoopPlot->getPlotCity();
 
-				FFastSmallFixedList<IDInfo, 25, true, c_eCiv5GameplayDLL> oldUnits;
+				VPArrayList<IDInfo> oldUnits;
 				IDInfo* pUnitNode = pLoopPlot->headUnitNode();
 				while (pUnitNode)
 				{
@@ -2878,7 +2843,7 @@ int CvUnitCombat::GenerateNuclearExplosionDamage(CvPlot* pkTargetPlot, int iDama
 							iNukeDamage /= 100;
 						}
 
-						CvCombatMemberEntry* pkDamageEntry = AddCombatMember(pkDamageArray, &iDamageMembers, iMaxDamageMembers, pLoopUnit);
+						CombatMemberEntry* pkDamageEntry = AddCombatMember(pkDamageArray, &iDamageMembers, iMaxDamageMembers, pLoopUnit);
 						if (pkDamageEntry)
 						{
 							if (pLoopUnit != pDefenderUnit)
@@ -2913,7 +2878,7 @@ int CvUnitCombat::GenerateNuclearExplosionDamage(CvPlot* pkTargetPlot, int iDama
 						iTotalDamage = min(iTotalDamage, pLoopCity->GetMaxHitPoints() - 1);
 					}
 
-					CvCombatMemberEntry* pkDamageEntry = AddCombatMember(pkDamageArray, &iDamageMembers, iMaxDamageMembers, pLoopCity);
+					CombatMemberEntry* pkDamageEntry = AddCombatMember(pkDamageArray, &iDamageMembers, iMaxDamageMembers, pLoopCity);
 					if (pkDamageEntry)
 					{
 						if (pLoopCity != pDefenderCity)
@@ -2959,7 +2924,7 @@ void CvUnitCombat::ResolveNuclearCombat(const CvCombatInfo& kCombatInfo, uint ui
 		if(pkTargetPlot)
 		{
 			// The members the engine was shown, then the rest of the blast (GenerateNuclearCombatInfo)
-			std::vector<CvCombatMemberEntry> vDamageMembers(kCombatInfo.getDamageMembers(), kCombatInfo.getDamageMembers() + kCombatInfo.getDamageMemberCount());
+			std::vector<CombatMemberEntry> vDamageMembers(kCombatInfo.getDamageMembers(), kCombatInfo.getDamageMembers() + kCombatInfo.getDamageMemberCount());
 			vDamageMembers.insert(vDamageMembers.end(), kCombatInfo.getExtraDamageMembers().begin(), kCombatInfo.getExtraDamageMembers().end());
 			if(ApplyNuclearExplosionDamage(vDamageMembers.empty() ? NULL : &vDamageMembers[0], (int)vDamageMembers.size(), pkAttacker, pkTargetPlot, kCombatInfo.getAttackNuclearLevel() - 1) > 0)
 			{
@@ -3046,26 +3011,23 @@ bool CvUnitCombat::ParadropIntercept(CvUnit& paraUnit, CvPlot& dropPlot)
 
 				if (MOD_EVENTS_BATTLES_DAMAGE)
 				{
-					int iValue = 0;
-					if (GAMEEVENTINVOKE_VALUE(iValue, GAMEEVENT_BattleDamageDelta, BATTLE_UNIT_INTERCEPTOR, iInterceptionDamage) == GAMEEVENTRETURN_VALUE)
+					int iValue = ScriptingEvents.BattleDamageDelta.Accumulate(BATTLE_UNIT_INTERCEPTOR, iInterceptionDamage);
+					if (iValue != 0)
 					{
-						if (iValue != 0)
+						if (iValue < 0)
 						{
-							if (iValue < 0)
-							{
-								// Decreasing the amount of damage, in which case it can't be more than the amount inflicted (as that's called 'healing'!)
-								if (iInterceptionDamage + iValue < 0)
-									iValue = -iInterceptionDamage;
-							}
-							else
-							{
-								// Increasing the amount of damage, in which case we can't exceed unit's hit points
-								if (iInterceptionDamage + iValue > paraUnit.GetCurrHitPoints())
-									iValue = paraUnit.GetCurrHitPoints() - iInterceptionDamage;
-							}
-
-							iInterceptionDamage += iValue;
+							// Decreasing the amount of damage, in which case it can't be more than the amount inflicted (as that's called 'healing'!)
+							if (iInterceptionDamage + iValue < 0)
+								iValue = -iInterceptionDamage;
 						}
+						else
+						{
+							// Increasing the amount of damage, in which case we can't exceed unit's hit points
+							if (iInterceptionDamage + iValue > paraUnit.GetCurrHitPoints())
+								iValue = paraUnit.GetCurrHitPoints() - iInterceptionDamage;
+						}
+
+						iInterceptionDamage += iValue;
 					}
 				}
 			}
@@ -3172,22 +3134,19 @@ void CvUnitCombat::ResolveCombat(const CvCombatInfo& kInfo, uint uiParentEventID
 	if(pAttacker)
 	{
 		eAttackingPlayer = pAttacker->getOwner();
-		CvInterfacePtr<ICvUnit1> pDllUnit(new CvDllUnit(pAttacker));
-		gDLL->GameplayUnitVisibility(pDllUnit.get(), !pAttacker->isInvisible(eActiveTeam, false));
+		gEvents->UnitVisibility(*pAttacker, !pAttacker->isInvisible(eActiveTeam, false));
 	}
 
 	CvUnit* pDefender = kInfo.getUnit(BATTLE_UNIT_DEFENDER);
 	if(pDefender)
 	{
-		CvInterfacePtr<ICvUnit1> pDllUnit(new CvDllUnit(pDefender));
-		gDLL->GameplayUnitVisibility(pDllUnit.get(), !pDefender->isInvisible(eActiveTeam, false));
+		gEvents->UnitVisibility(*pDefender, !pDefender->isInvisible(eActiveTeam, false));
 	}
 
 	CvUnit* pDefenderSupport = kInfo.getUnit(BATTLE_UNIT_INTERCEPTOR);
 	if(pDefenderSupport)
 	{
-		CvInterfacePtr<ICvUnit1> pDllUnit(new CvDllUnit(pDefenderSupport));
-		gDLL->GameplayUnitVisibility(pDllUnit.get(), !pDefenderSupport->isInvisible(eActiveTeam, false));
+		gEvents->UnitVisibility(*pDefenderSupport, !pDefenderSupport->isInvisible(eActiveTeam, false));
 	}
 
 	bool bCanAttack = true;
@@ -3200,9 +3159,7 @@ void CvUnitCombat::ResolveCombat(const CvCombatInfo& kInfo, uint uiParentEventID
 		// iInterceptingPlayer, iInterceptingUnit, interceptorDamage
 		// plotX, plotY		    
 		// bool bCanAttack = true;
-		ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-		if(pkScriptSystem)
-		{	
+		{
 			PlayerTypes iAttackingPlayer = NO_PLAYER;
 			PlayerTypes iDefendingPlayer = NO_PLAYER;
 			PlayerTypes iInterceptingPlayer = NO_PLAYER;
@@ -3265,40 +3222,16 @@ void CvUnitCombat::ResolveCombat(const CvCombatInfo& kInfo, uint uiParentEventID
 				iInterceptingUnit = pInterceptor->GetID();
 			}
 
-			CvLuaArgsHandle args;
-
-			args->Push(iAttackingPlayer);
-			args->Push(iAttackingUnit);
-			args->Push(attackerDamage);
-			args->Push(attackerFinalDamage);
-			args->Push(attackerMaxHP);
-			args->Push(iDefendingPlayer);
-			args->Push(iDefendingUnit);
-			args->Push(defenderDamage);
-			args->Push(defenderFinalDamage);
-			args->Push(defenderMaxHP);
-			args->Push(iInterceptingPlayer);
-			args->Push(iInterceptingUnit);
-			args->Push(interceptorDamage);		
-			args->Push(plotX);
-			args->Push(plotY);
-
-			bool bResult = false;
-		
-			if(MOD_EVENTS_RED_COMBAT_ABORT && LuaSupport::CallTestAll(pkScriptSystem, "MustAbortAttack", args.get(), bResult))
+			if (MOD_EVENTS_RED_COMBAT_ABORT && ScriptingEvents.MustAbortAttack.TestAll(iAttackingPlayer, iAttackingUnit, attackerDamage, attackerFinalDamage, attackerMaxHP, iDefendingPlayer, iDefendingUnit, defenderDamage, defenderFinalDamage, defenderMaxHP, iInterceptingPlayer, iInterceptingUnit, interceptorDamage, plotX, plotY))
 			{
-				// Check the result.
-				if(bResult)
-				{
-					// Abort the attack
-					// to do : this is a hack, fix that in CvTacticalAI.cpp instead.
-					bCanAttack = false;
-				}
+				// Abort the attack
+				// to do : this is a hack, fix that in CvTacticalAI.cpp instead.
+				bCanAttack = false;
 			}
 
 			if (bCanAttack && MOD_EVENTS_RED_COMBAT_RESULT) {
 				// If we can attack, send the CombatResult to Lua
-				LuaSupport::CallHook(pkScriptSystem, "CombatResult", args.get(), bResult);
+				ScriptingEvents.CombatResult.Hook(iAttackingPlayer, iAttackingUnit, attackerDamage, attackerFinalDamage, attackerMaxHP, iDefendingPlayer, iDefendingUnit, defenderDamage, defenderFinalDamage, defenderMaxHP, iInterceptingPlayer, iInterceptingUnit, interceptorDamage, plotX, plotY);
 			}
 		}
 	}
@@ -3377,9 +3310,7 @@ void CvUnitCombat::ResolveCombat(const CvCombatInfo& kInfo, uint uiParentEventID
 			// iInterceptingPlayer, iInterceptingUnit, interceptorDamage
 			// plotX, plotY		    
 
-			ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-			if(pkScriptSystem)
-			{	
+			{
 				PlayerTypes iAttackingPlayer = NO_PLAYER;
 				PlayerTypes iDefendingPlayer = NO_PLAYER;
 				PlayerTypes iInterceptingPlayer = NO_PLAYER;
@@ -3440,26 +3371,7 @@ void CvUnitCombat::ResolveCombat(const CvCombatInfo& kInfo, uint uiParentEventID
 					iInterceptingUnit = pInterceptor->GetID();
 				}
 
-				CvLuaArgsHandle args;
-
-				args->Push(iAttackingPlayer);
-				args->Push(iAttackingUnit);
-				args->Push(attackerDamage);
-				args->Push(attackerFinalDamage);
-				args->Push(attackerMaxHP);
-				args->Push(iDefendingPlayer);
-				args->Push(iDefendingUnit);
-				args->Push(defenderDamage);
-				args->Push(defenderFinalDamage);
-				args->Push(defenderMaxHP);
-				args->Push(iInterceptingPlayer);
-				args->Push(iInterceptingUnit);
-				args->Push(interceptorDamage);		
-				args->Push(plotX);
-				args->Push(plotY);
-
-				bool bResult = false;
-				LuaSupport::CallHook(pkScriptSystem, "CombatEnded", args.get(), bResult);
+				ScriptingEvents.CombatEnded.Hook(iAttackingPlayer, iAttackingUnit, attackerDamage, attackerFinalDamage, attackerMaxHP, iDefendingPlayer, iDefendingUnit, defenderDamage, defenderFinalDamage, defenderMaxHP, iInterceptingPlayer, iInterceptingUnit, interceptorDamage, plotX, plotY);
 			}
 		}
 	}
@@ -3700,13 +3612,11 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::Attack(CvUnit& kAttacker, CvPlot& targ
 				// Center camera here!
 				if(isTargetVisibleToActivePlayer)
 				{
-					CvInterfacePtr<ICvPlot1> pDefenderPlot = GC.WrapPlotPointer(pDefender->plot());
-					GC.GetEngineUserInterface()->lookAt(pDefenderPlot.get(), CAMERALOOKAT_NORMAL);
+					gUI->lookAt(targetPlot, CAMERALOOKAT_NORMAL);
 				}
 				kCombatInfo.setVisualizeCombat(isTargetVisibleToActivePlayer);
 
-				CvInterfacePtr<ICvCombatInfo1> pDllCombatInfo(new CvDllCombatInfo(&kCombatInfo));
-				uiParentEventID = gDLL->GameplayUnitCombat(pDllCombatInfo.get());
+				uiParentEventID = gEvents->UnitCombat(ObjectHandles::CombatInfoView(kCombatInfo).get());
 
 				// Set the combat units so that other missions do not continue until combat is over.
 				kAttacker.setCombatUnit(pDefender, true);
@@ -3760,14 +3670,11 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::AttackRanged(CvUnit& kAttacker, int iX
 		{
 			if (MOD_EVENTS_UNIT_RANGEATTACK)
 			{
-				int iValue = 0;
-				if (GAMEEVENTINVOKE_VALUE(iValue, GAMEEVENT_UnitRangeAttackAt, kAttacker.getOwner(), kAttacker.GetID(), iX, iY) == GAMEEVENTRETURN_VALUE)
-				{
-					if (iValue > 0)
-						return CvUnitCombat::ATTACK_COMPLETED;
+				int iValue = ScriptingEvents.UnitRangeAttackAt.Accumulate(kAttacker.getOwner(), &kAttacker, iX, iY);
+				if (iValue > 0)
+					return CvUnitCombat::ATTACK_COMPLETED;
 
-					return CvUnitCombat::ATTACK_ABORTED;
-				}
+				return CvUnitCombat::ATTACK_ABORTED;
 			}
 			return ATTACK_ABORTED;
 		}
@@ -3792,13 +3699,11 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::AttackRanged(CvUnit& kAttacker, int iX
 			bool isTargetVisibleToActivePlayer = pPlot->isActiveVisible();
 			if(isTargetVisibleToActivePlayer)
 			{
-				CvInterfacePtr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(pPlot);
-				GC.GetEngineUserInterface()->lookAt(pDllPlot.get(), CAMERALOOKAT_NORMAL);
+				gUI->lookAt(*pPlot, CAMERALOOKAT_NORMAL);
 			}
 			kCombatInfo.setVisualizeCombat(isTargetVisibleToActivePlayer);
 
-			CvInterfacePtr<ICvCombatInfo1> pDllCombatInfo(new CvDllCombatInfo(&kCombatInfo));
-			uiParentEventID = gDLL->GameplayUnitCombat(pDllCombatInfo.get());
+			uiParentEventID = gEvents->UnitCombat(ObjectHandles::CombatInfoView(kCombatInfo).get());
 
 			// Set the combat units so that other missions do not continue until combat is over.
 			kAttacker.setCombatUnit(pDefender, true);
@@ -3827,14 +3732,12 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::AttackRanged(CvUnit& kAttacker, int iX
 			bool isTargetVisibleToActivePlayer = pPlot->isActiveVisible();
 			if(isTargetVisibleToActivePlayer)
 			{
-				CvInterfacePtr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(pPlot);
-				GC.GetEngineUserInterface()->lookAt(pDllPlot.get(), CAMERALOOKAT_NORMAL);
+				gUI->lookAt(*pPlot, CAMERALOOKAT_NORMAL);
 			}
 
 			kCombatInfo.setVisualizeCombat(isTargetVisibleToActivePlayer);
 
-			CvInterfacePtr<ICvCombatInfo1> pDllCombatInfo(new CvDllCombatInfo(&kCombatInfo));
-			uiParentEventID = gDLL->GameplayCityCombat(pDllCombatInfo.get());
+			uiParentEventID = gEvents->CityCombat(ObjectHandles::CombatInfoView(kCombatInfo).get());
 
 			CvCity* pkDefender = pPlot->getPlotCity();
 			kAttacker.setCombatCity(pkDefender);
@@ -3900,14 +3803,11 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::AttackAir(CvUnit& kAttacker, CvPlot& t
 		{
 			if (MOD_EVENTS_UNIT_RANGEATTACK)
 			{
-				int iValue = 0;
-				if (GAMEEVENTINVOKE_VALUE(iValue, GAMEEVENT_UnitRangeAttackAt, kAttacker.getOwner(), kAttacker.GetID(), targetPlot.getX(), targetPlot.getY()) == GAMEEVENTRETURN_VALUE)
-				{
-					if (iValue > 0)
-						return CvUnitCombat::ATTACK_COMPLETED;
+				int iValue = ScriptingEvents.UnitRangeAttackAt.Accumulate(kAttacker.getOwner(), &kAttacker, targetPlot.getX(), targetPlot.getY());
+				if (iValue > 0)
+					return CvUnitCombat::ATTACK_COMPLETED;
 
-					return CvUnitCombat::ATTACK_ABORTED;
-				}
+				return CvUnitCombat::ATTACK_ABORTED;
 			}
 			return CvUnitCombat::ATTACK_ABORTED;
 		}
@@ -3927,13 +3827,11 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::AttackAir(CvUnit& kAttacker, CvPlot& t
 			bool isTargetVisibleToActivePlayer = targetPlot.isActiveVisible();
 			if(isTargetVisibleToActivePlayer)
 			{
-				CvInterfacePtr<ICvPlot1> pDllTargetPlot = GC.WrapPlotPointer(&targetPlot);
-				GC.GetEngineUserInterface()->lookAt(pDllTargetPlot.get(), CAMERALOOKAT_NORMAL);
+				gUI->lookAt(targetPlot, CAMERALOOKAT_NORMAL);
 			}
 			kCombatInfo.setVisualizeCombat(isTargetVisibleToActivePlayer);
 
-			CvInterfacePtr<ICvCombatInfo1> pDllCombatInfo(new CvDllCombatInfo(&kCombatInfo));
-			uiParentEventID = gDLL->GameplayUnitCombat(pDllCombatInfo.get());
+			uiParentEventID = gEvents->UnitCombat(ObjectHandles::CombatInfoView(kCombatInfo).get());
 
 			// Set the combat units so that other missions do not continue until combat is over.
 			kAttacker.setCombatUnit(pDefender, true);
@@ -3965,13 +3863,11 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::AttackAir(CvUnit& kAttacker, CvPlot& t
 			bool isTargetVisibleToActivePlayer = targetPlot.isActiveVisible();
 			if(isTargetVisibleToActivePlayer)
 			{
-				CvInterfacePtr<ICvPlot1> pDllTargetPlot = GC.WrapPlotPointer(&targetPlot);
-				GC.GetEngineUserInterface()->lookAt(pDllTargetPlot.get(), CAMERALOOKAT_NORMAL);
+				gUI->lookAt(targetPlot, CAMERALOOKAT_NORMAL);
 			}
 
 			kCombatInfo.setVisualizeCombat(isTargetVisibleToActivePlayer);
-			CvInterfacePtr<ICvCombatInfo1> pDllCombatInfo(new CvDllCombatInfo(&kCombatInfo));
-			uiParentEventID = gDLL->GameplayCityCombat(pDllCombatInfo.get());
+			uiParentEventID = gEvents->CityCombat(ObjectHandles::CombatInfoView(kCombatInfo).get());
 
 			CvCity* pkDefender = targetPlot.getPlotCity();
 			kAttacker.setCombatCity(pkDefender);
@@ -4030,13 +3926,11 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::AttackAirSweep(CvUnit& kAttacker, CvPl
 			bool isTargetVisibleToActivePlayer = targetPlot.isActiveVisible();
 			if(isTargetVisibleToActivePlayer)
 			{
-				CvInterfacePtr<ICvPlot1> pDllTargetPlot = GC.WrapPlotPointer(&targetPlot);
-				GC.GetEngineUserInterface()->lookAt(pDllTargetPlot.get(), CAMERALOOKAT_NORMAL);
+				gUI->lookAt(targetPlot, CAMERALOOKAT_NORMAL);
 			}
 			kCombatInfo.setVisualizeCombat(isTargetVisibleToActivePlayer);
 
-			CvInterfacePtr<ICvCombatInfo1> pDllCombatInfo(new CvDllCombatInfo(&kCombatInfo));
-			uiParentEventID = gDLL->GameplayUnitCombat(pDllCombatInfo.get());
+			uiParentEventID = gEvents->UnitCombat(ObjectHandles::CombatInfoView(kCombatInfo).get());
 
 			// Set the combat units so that other missions do not continue until combat is over.
 			kAttacker.setCombatUnit(pInterceptor, true);
@@ -4144,13 +4038,11 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::AttackCity(CvUnit& kAttacker, CvPlot& 
 			// Center camera here!
 			if(isTargetVisibleToActivePlayer)
 			{
-				CvInterfacePtr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(&plot);
-				GC.GetEngineUserInterface()->lookAt(pDllPlot.get(), CAMERALOOKAT_NORMAL);
+				gUI->lookAt(plot, CAMERALOOKAT_NORMAL);
 			}
 			kCombatInfo.setVisualizeCombat(isTargetVisibleToActivePlayer);
 
-			CvInterfacePtr<ICvCombatInfo1> pDllCombatInfo(new CvDllCombatInfo(&kCombatInfo));
-			uiParentEventID = gDLL->GameplayCityCombat(pDllCombatInfo.get());
+			uiParentEventID = gEvents->CityCombat(ObjectHandles::CombatInfoView(kCombatInfo).get());
 
 			CvCity* pkDefender = plot.getPlotCity();
 			kAttacker.setCombatCity(pkDefender);
@@ -4270,8 +4162,7 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::AttackNuclear(CvUnit& kAttacker, int i
 
 			if (isTargetVisibleToActivePlayer)
 			{
-				CvInterfacePtr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(pPlot);
-				GC.GetEngineUserInterface()->lookAt(pDllPlot.get(), CAMERALOOKAT_NORMAL);
+				gUI->lookAt(*pPlot, CAMERALOOKAT_NORMAL);
 			}
 			kCombatInfo.setVisualizeCombat(isTargetVisibleToActivePlayer);
 
@@ -4286,8 +4177,7 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::AttackNuclear(CvUnit& kAttacker, int i
 					kAttacker.setAttackPlot(pPlot, false);
 			}
 
-			CvInterfacePtr<ICvCombatInfo1> pDllCombatInfo(new CvDllCombatInfo(&kCombatInfo));
-			uiParentEventID = gDLL->GameplayUnitCombat(pDllCombatInfo.get());
+			uiParentEventID = gEvents->UnitCombat(ObjectHandles::CombatInfoView(kCombatInfo).get());
 
 			eResult = ATTACK_QUEUED;
 		}
@@ -4485,7 +4375,7 @@ void CvUnitCombat::ApplyExtraUnitDamage(CvUnit* pkAttacker, const CvCombatInfo &
 {
 	for(int i = 0; i < kCombatInfo.getDamageMemberCount(); ++i)
 	{
-		const CvCombatMemberEntry& kEntry = kCombatInfo.getDamageMembers()[i];
+		const CombatMemberEntry& kEntry = kCombatInfo.getDamageMembers()[i];
 		if(kEntry.IsUnit())
 		{
 			CvUnit* pkUnit = GET_PLAYER(kEntry.GetPlayer()).getUnit(kEntry.GetUnitID());
@@ -4506,8 +4396,7 @@ void CvUnitCombat::ApplyExtraUnitDamage(CvUnit* pkAttacker, const CvCombatInfo &
 					CvString strBuffer;
 					int iActivePlayerID = GC.getGame().getActivePlayer();
 
-					CvInterfacePtr<ICvUnit1> pDefender = GC.WrapUnitPointer(pkUnit);
-					gDLL->GameplayUnitDestroyedInCombat(pDefender.get());
+					gEvents->UnitDestroyedInCombat(*pkUnit);
 
 					if(iActivePlayerID == pkAttacker->getOwner())
 					{

@@ -144,19 +144,6 @@ class CvCorporationXMLEntries;
 class CvContractEntry;
 class CvContractXMLEntries;
 
-class CvDLLInterfaceIFaceBase;
-class ICvDLLDatabaseUtility1;
-class ICvEngineUtility1;
-class ICvEngineUtility2;
-class ICvScriptSystemUtility1;
-class ICvCity1;
-class ICvDeal1;
-class ICvGameContext1;
-class ICvPlayer1;
-class ICvPlot1;
-class ICvRandom1;
-class ICvUnit1;
-
 
 class CvGlobals
 {
@@ -179,21 +166,6 @@ public:
 	virtual ~CvGlobals();
 
 	//DLL Utility Methods
-	CvCity* UnwrapCityPointer(ICvCity1* pCity);
-	CvInterfacePtr<ICvCity1> WrapCityPointer(CvCity* pCity);
-
-	CvDeal* UnwrapDealPointer(ICvDeal1* pDeal);
-	CvInterfacePtr<ICvDeal1> WrapDealPointer(CvDeal* pDeal);
-
-	CvPlot* UnwrapPlotPointer(ICvPlot1* pPlot);
-	CvInterfacePtr<ICvPlot1> WrapPlotPointer(CvPlot* pPlot);
-
-	CvRandom* UnwrapRandomPointer(ICvRandom1* pRandom);
-	CvInterfacePtr<ICvRandom1> WrapRandomPointer(CvRandom* pRandom);
-
-	CvInterfacePtr<ICvUnit1> WrapUnitPointer(CvUnit* pUnit);
-	CvUnit*   UnwrapUnitPointer(ICvUnit1* pUnit);
-
 	void init();
 	void uninit();
 
@@ -228,42 +200,30 @@ public:
 	CvTwoLayerPathFinder& GetPathFinder();
 	CvStepFinder& GetStepFinder();
 
-	ICvDLLDatabaseUtility1* getDatabaseLoadUtility();
-
 	std::vector<CvInterfaceModeInfo*>& getInterfaceModeInfo();
 	CvInterfaceModeInfo* getInterfaceModeInfo(InterfaceModeTypes e);
 
 	bool getLogging() const;
-	void setLogging(bool bLoggingEnabled);
 
 	int getRandLogging() const;
-	void setRandLogging(int iRandLoggingFlags);
 
 	bool getAILogging() const;
-	void setAILogging(bool bEnable);
 
 	bool getAIPerfLogging() const;
-	void setAIPerfLogging(bool bEnable);
 
 	bool GetBuilderAILogging() const;
-	void SetBuilderAILogging(bool bEnable);
 
 	bool getPlayerAndCityAILogSplit() const;
-	void setPlayerAndCityAILogSplit(bool bEnable);
 	const CvString getDiploMinorLogFileName(const CvPlayer* pPlayer) const;
 	const CvString getDiploPeaceLogFileName(const CvPlayer* pPlayer) const;
 
 	bool GetTutorialLogging() const;
-	void SetTutorialLogging(bool bEnable);
 
 	bool GetTutorialDebugging() const;
-	void SetTutorialDebugging(bool bEnable);
 
 	bool GetAllowRClickMovementWhileScrolling() const;
-	void SetAllowRClickMovementWhileScrolling(bool bAllow);
 
 	bool GetPostTurnAutosaves() const;
-	void SetPostTurnAutosaves(bool bEnable);
 
 	void LogMessage(const char* szMessage);
 
@@ -290,7 +250,10 @@ public:
 	// Global Infos
 	// All info type strings are upper case and are kept in this hash map for fast lookup
 	//
+	//! Takes over pGameDatabase (deletes the previous one).
 	void SetGameDatabase(Database::Connection* pGameDatabase);
+	//! Lets go of the prepared Defines query; the next lookup prepares it anew.
+	void releaseGlobalDefinesLookup() { m_kGlobalDefinesLookup.Release(); }
 	Database::Connection* GetGameDatabase();
 	const Database::Connection* GetGameDatabase() const;
 
@@ -2577,28 +2540,14 @@ public:
 	////////////// END DEFINES //////////////////
 
 	public: // Note - Macros above clobber the visibility
-	void setDLLIFace(ICvEngineUtility4* pDll)
+	//! TEMPORARY (interface migration): the user interface call shim (Interface/!LegacyCallShims.h); NULL
+	//! while the engine has no user interface
+	LegacyUserInterfaceShim* GetEngineUserInterface()
 	{
-		m_pDLL = pDll;
-	}
-
-	ICvEngineUtility4* getDLLIFace()
-	{
-		return m_pDLL;
-	}
-
-	void SetEngineUserInterface(ICvUserInterface2* pUI)
-	{
-		m_pEngineUI = pUI;
-	}
-
-	ICvUserInterface2* GetEngineUserInterface()
-	{
-		return m_pEngineUI;
+		return legacyUserInterfaceShim();
 	}
 
 	bool IsGraphicsInitialized() const;
-	void SetGraphicsInitialized(bool bVal);
 
 	// for caching
 	bool readEventInfoArray(FDataStream& kStream);
@@ -2637,22 +2586,10 @@ public:
 
 protected:
 
-	bool m_bGraphicsInitialized;
 	bool m_bDLLProfiler;
 	bool m_bTutorialDisabled;
-	bool m_bLogging;
-	int  m_iRandLogging;
 	bool m_bSynchLogging;
-	bool m_bAILogging;
-	bool m_bAIPerfLogging;
-	bool m_bBuilderAILogging;
-	bool m_bPlayerAndCityAILogSplit;
-	bool m_bTutorialLogging;
-	bool m_bTutorialDebugging;
-	bool m_bAllowRClickMovementWhileCameraScrolling;
-	bool m_bPostTurnAutosaves;
 	bool m_bOverwriteLogs;
-	bool m_bOutOfSyncDebuggingEnabled;
 	int m_iNewPlayers;
 
 	bool m_bZoomOut;
@@ -2669,7 +2606,6 @@ protected:
 	CvTwoLayerPathFinder* m_interfacePathFinder;
 	CvStepFinder* m_stepFinder;
 	
-	ICvDLLDatabaseUtility1* m_pkDatabaseLoadUtility;
 	int m_aiPlotDirectionX[NUM_DIRECTION_TYPES+2];
 	int m_aiPlotDirectionY[NUM_DIRECTION_TYPES+2];
 
@@ -2802,12 +2738,6 @@ protected:
 	uint32 m_saveVersion;
 
 	GameDataHash m_gameDataHash;
-
-	// DLL interface
-	ICvEngineUtility4* m_pDLL;
-
-	// Engine UI interface
-	ICvUserInterface2* m_pEngineUI;
 };
 
 //extern CvGlobals gGlobals;	// for debugging
@@ -2820,10 +2750,11 @@ protected:
 //
 extern CvGlobals gGlobals;
 #define GC gGlobals
-#define gDLL GC.getDLLIFace()
+// TEMPORARY (interface migration): the call shim (Interface/!LegacyCallShims.h); NULL before
+// IGameCore::oneTimeInit.
+#define gDLL (legacyEngineUtilityShim())
 #define DB (*GC.GetGameDatabase())
 #define DLLUI (GC.GetEngineUserInterface())
-#define DLLUIClass CvDLLInterfaceIFaceBase
 
 uint FStringHash(LPCWSTR pszStr);
 uint FStringHash(LPCSTR pszStr);

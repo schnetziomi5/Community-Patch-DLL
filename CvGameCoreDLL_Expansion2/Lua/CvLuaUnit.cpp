@@ -9,7 +9,6 @@
 #include "CvGameCoreDLLPCH.h"
 #include "../CvGameCoreDLLPCH.h"
 #include "../CustomMods.h"
-#include "CvLuaSupport.h"
 #include "CvLuaArea.h"
 #include "CvLuaCity.h"
 #include "CvLuaPlot.h"
@@ -21,13 +20,15 @@
 #pragma warning(disable:4800 ) //forcing value to bool 'true' or 'false'
 
 //Utility macro for registering methods
-#define Method(Name) kType.registerFunction(#Name, &l##Name);
+#define Method(Name) kType.addFunction(#Name, &l##Name);
+//! For a function that changes no gamecore state on any path (ScriptFunctionInfo::ReadOnly). If in doubt use Method.
+#define ReadOnlyMethod(Name) kType.addFunction(#Name, &l##Name, ScriptFunctionInfo::ReadOnly);
 
 //------------------------------------------------------------------------------
-void CvLuaUnit::Register(ScriptingApiCollection::Object& kType)
+void CvLuaUnit::Register(IScriptApiTable& kType)
 {
 	
-	Method(IsNone);
+	ReadOnlyMethod(IsNone);
 	Method(Convert);
 	Method(Upgrade);
 	Method(UpgradeTo);
@@ -54,8 +55,8 @@ void CvLuaUnit::Register(ScriptingApiCollection::Object& kType)
 	Method(CanMoveThrough);
 	Method(JumpToNearestValidPlot);
 
-	Method(GetCombatDamage);
-	Method(GetMeleeCombatDamage);
+	ReadOnlyMethod(GetCombatDamage);
+	ReadOnlyMethod(GetMeleeCombatDamage);
 	Method(GetMeleeCombatDamageCity);
 	Method(GetFireSupportUnit);
 
@@ -64,37 +65,37 @@ void CvLuaUnit::Register(ScriptingApiCollection::Object& kType)
 	Method(GetScrapGold);
 	Method(CanGift);
 	Method(CanDistanceGift);
-	Method(IsUnitValidGiftForCityStateQuest);
-	Method(CanLoadUnit);
+	ReadOnlyMethod(IsUnitValidGiftForCityStateQuest);
+	ReadOnlyMethod(CanLoadUnit);
 	Method(CanLoad);
-	Method(CanUnload);
-	Method(CanUnloadAll);
+	ReadOnlyMethod(CanUnload);
+	ReadOnlyMethod(CanUnloadAll);
 	Method(CanHold);
 	Method(CanSleep);
 	Method(CanFortify);
-	Method(CanAirPatrol);
-	Method(IsEmbarked);
+	ReadOnlyMethod(CanAirPatrol);
+	ReadOnlyMethod(IsEmbarked);
 	Method(SetEmbarked);
 	Method(CanHeal);
 	Method(CanSentry);
-	Method(CanEmbark);
-	Method(CanDisembark);
+	ReadOnlyMethod(CanEmbark);
+	ReadOnlyMethod(CanDisembark);
 	Method(CanEmbarkOnto);
 	Method(CanDisembarkOnto);
 	Method(CanRebaseAt);
 	Method(RebaseAt);
 	Method(Embark);
 
-	Method(IsRangeAttackIgnoreLOS);
-	Method(GetSeeThrough);
+	ReadOnlyMethod(IsRangeAttackIgnoreLOS);
+	ReadOnlyMethod(GetSeeThrough);
 
 	Method(CanAirlift);
 	Method(CanAirliftAt);
 	Method(CanSealift);
 	Method(CanSealiftAt);
 
-	Method(IsNukeVictim);
-	Method(CanNuke);
+	ReadOnlyMethod(IsNukeVictim);
+	ReadOnlyMethod(CanNuke);
 	Method(CanNukeAt);
 
 	Method(CanRangeStrike);
@@ -104,7 +105,7 @@ void CvLuaUnit::Register(ScriptingApiCollection::Object& kType)
 	Method(CanParadrop);
 	Method(CanParadropAt);
 
-	Method(CanMakeTradeRoute);
+	ReadOnlyMethod(CanMakeTradeRoute);
 	Method(CanMakeTradeRouteAt);
 
 	Method(CanPlunderTradeRoute);
@@ -116,35 +117,35 @@ void CvLuaUnit::Register(ScriptingApiCollection::Object& kType)
 	Method(GetReligionCombatBonusOwnLands);
 	Method(GetReligionCombatBonusTheirLands);
 
-	Method(GetExoticGoodsGoldAmount);
-	Method(GetExoticGoodsXPAmount);
+	ReadOnlyMethod(GetExoticGoodsGoldAmount);
+	ReadOnlyMethod(GetExoticGoodsXPAmount);
 
 	Method(CanPillage);
 
 	Method(IsSelected);
 
 	Method(CanFound);
-	Method(CanJoin);
-	Method(CanConstruct);
+	ReadOnlyMethod(CanJoin);
+	ReadOnlyMethod(CanConstruct);
 
 	Method(CreateFreeLuxuryCheckCopy);
 	Method(CreateFreeLuxuryCheck);
-	Method(CanDiscover);
-	Method(GetDiscoverAmount);
-	Method(GetHurryProduction);
-	Method(GetTradeGold);
-	Method(GetTradeInfluence);
-	Method(GetRestingPointChange);
-	Method(CanTrade);
+	ReadOnlyMethod(CanDiscover);
+	ReadOnlyMethod(GetDiscoverAmount);
+	ReadOnlyMethod(GetHurryProduction);
+	ReadOnlyMethod(GetTradeGold);
+	ReadOnlyMethod(GetTradeInfluence);
+	ReadOnlyMethod(GetRestingPointChange);
+	ReadOnlyMethod(CanTrade);
 	Method(CanBuyCityState);
-	Method(CanRepairFleet);
+	ReadOnlyMethod(CanRepairFleet);
 	Method(CanChangePort);
-	Method(CanBuildSpaceship);
+	ReadOnlyMethod(CanBuildSpaceship);
 
-	Method(CanGoldenAge);
+	ReadOnlyMethod(CanGoldenAge);
 	Method(GetGoldenAgeTurns);
-	Method(GetGAPAmount);
-	Method(GetGivePoliciesCulture);
+	ReadOnlyMethod(GetGAPAmount);
+	ReadOnlyMethod(GetGivePoliciesCulture);
 	Method(GetBlastTourism);
 	Method(CanBuild);
 	Method(CanLead);
@@ -159,421 +160,421 @@ void CvLuaUnit::Register(ScriptingApiCollection::Object& kType)
 	Method(UpgradePrice);
 	Method(CanUpgradeRightNow);
 	Method(CanUpgradeTo);
-	Method(CanUpgradeInTerritory);
+	ReadOnlyMethod(CanUpgradeInTerritory);
 	Method(GetNumResourceNeededToUpgrade);
 	Method(GetNumResourceTotalNeededToUpgrade);
 
 	Method(GetHandicapType);
-	Method(GetCivilizationType);
-	Method(GetSpecialUnitType);
+	ReadOnlyMethod(GetCivilizationType);
+	ReadOnlyMethod(GetSpecialUnitType);
 	Method(GetCaptureUnitType);
-	Method(GetUnitCombatType);
-	Method(GetUnitPromotionType);
-	Method(GetUnitAIType);
+	ReadOnlyMethod(GetUnitCombatType);
+	ReadOnlyMethod(GetUnitPromotionType);
+	ReadOnlyMethod(GetUnitAIType);
 	Method(SetUnitAIType);
-	Method(GetDomainType);
-	Method(GetInvisibleType);
-	Method(GetSeeInvisibleType);
-	Method(GetDropRange);
+	ReadOnlyMethod(GetDomainType);
+	ReadOnlyMethod(GetInvisibleType);
+	ReadOnlyMethod(GetSeeInvisibleType);
+	ReadOnlyMethod(GetDropRange);
 
-	Method(FlavorValue);
-	Method(IsBarbarian);
+	ReadOnlyMethod(FlavorValue);
+	ReadOnlyMethod(IsBarbarian);
 
 	Method(IsHuman);
 	Method(VisibilityRange);
 
-	Method(MaxMoves);
-	Method(MovesLeft);
+	ReadOnlyMethod(MaxMoves);
+	ReadOnlyMethod(MovesLeft);
 
-	Method(CanMove);
-	Method(HasMoved);
+	ReadOnlyMethod(CanMove);
+	ReadOnlyMethod(HasMoved);
 
-	Method(IsLinked);
-	Method(IsLinkedLeader);
-	Method(IsGrouped);
+	ReadOnlyMethod(IsLinked);
+	ReadOnlyMethod(IsLinkedLeader);
+	ReadOnlyMethod(IsGrouped);
 	Method(CanLinkUnits);
 	Method(LinkUnits);
 	Method(UnlinkUnits);
 	Method(MoveLinkedLeader);
 	Method(DoGroupMovement);
 
-	Method(GetSquadNumber);
+	ReadOnlyMethod(GetSquadNumber);
 	Method(AssignToSquad);
 	Method(RemoveFromSquad);
 	Method(DoSquadMovement);
 	Method(SetSquadEndMovementType);
 	Method(GetSquadMovementPreview);
 
-	Method(Range);
-	Method(NukeDamageLevel);
+	ReadOnlyMethod(Range);
+	ReadOnlyMethod(NukeDamageLevel);
 
-	Method(CanBuildRoute);
+	ReadOnlyMethod(CanBuildRoute);
 	Method(GetBuildType);
 	Method(WorkRate);
 
 	Method(GetImprovementBuildType);
 	Method(GetRouteBuildType);
 
-	Method(GetBuilderStrength);
+	ReadOnlyMethod(GetBuilderStrength);
 
-	Method(IsNoBadGoodies);
-	Method(IsOnlyDefensive);
-	Method(IsNoAttackInOcean);
+	ReadOnlyMethod(IsNoBadGoodies);
+	ReadOnlyMethod(IsOnlyDefensive);
+	ReadOnlyMethod(IsNoAttackInOcean);
 
-	Method(IsNoCapture);
-	Method(IsRivalTerritory);
-	Method(IsFound);
-	Method(IsFoundAbroad);
-	Method(IsWork);
+	ReadOnlyMethod(IsNoCapture);
+	ReadOnlyMethod(IsRivalTerritory);
+	ReadOnlyMethod(IsFound);
+	ReadOnlyMethod(IsFoundAbroad);
+	ReadOnlyMethod(IsWork);
 	Method(GetBuildDisabledReasonString);
-	Method(IsGoldenAge);
-	Method(CanCoexistWithEnemyUnit);
-	Method(IsContractUnit);
-	Method(IsSpecificContractUnit);
-	Method(GetContractUnit);
-	Method(IsNoMaintenance);
+	ReadOnlyMethod(IsGoldenAge);
+	ReadOnlyMethod(CanCoexistWithEnemyUnit);
+	ReadOnlyMethod(IsContractUnit);
+	ReadOnlyMethod(IsSpecificContractUnit);
+	ReadOnlyMethod(GetContractUnit);
+	ReadOnlyMethod(IsNoMaintenance);
 	Method(SetNoMaintenance);
 
 	Method(IsGreatPerson);
 
-	Method(IsFighting);
-	Method(IsAttacking);
-	Method(IsDefending);
-	Method(IsInCombat);
+	ReadOnlyMethod(IsFighting);
+	ReadOnlyMethod(IsAttacking);
+	ReadOnlyMethod(IsDefending);
+	ReadOnlyMethod(IsInCombat);
 
-	Method(GetMaxHitPointsBase);
+	ReadOnlyMethod(GetMaxHitPointsBase);
 	Method(SetMaxHitPointsBase);
 	Method(ChangeMaxHitPointsBase);
 
-	Method(GetMaxHitPoints);
-	Method(GetCurrHitPoints);
-	Method(IsHurt);
-	Method(IsDead);
-	Method(IsDelayedDeath);
+	ReadOnlyMethod(GetMaxHitPoints);
+	ReadOnlyMethod(GetCurrHitPoints);
+	ReadOnlyMethod(IsHurt);
+	ReadOnlyMethod(IsDead);
+	ReadOnlyMethod(IsDelayedDeath);
 	Method(SetBaseCombatStrength);
-	Method(GetBaseCombatStrength);
+	ReadOnlyMethod(GetBaseCombatStrength);
 
 	Method(GetMaxAttackStrength);
 	Method(GetMaxDefenseStrength);
-	Method(GetEmbarkedUnitDefense);
+	ReadOnlyMethod(GetEmbarkedUnitDefense);
 
-	Method(IsCombatUnit);
-	Method(IsCanDefend);
-	Method(CanSiege);
-	Method(IsCanAttackWithMove);
-	Method(IsCanAttackRanged);
-	Method(IsCanAttack);
+	ReadOnlyMethod(IsCombatUnit);
+	ReadOnlyMethod(IsCanDefend);
+	ReadOnlyMethod(CanSiege);
+	ReadOnlyMethod(IsCanAttackWithMove);
+	ReadOnlyMethod(IsCanAttackRanged);
+	ReadOnlyMethod(IsCanAttack);
 	Method(IsCanAttackWithMoveNow);
 	Method(IsEnemyInMovementRange);
 
-	Method(IsTrade);
-	Method(GetTradeRouteIndex);
-	Method(IsRecalledTrader);
+	ReadOnlyMethod(IsTrade);
+	ReadOnlyMethod(GetTradeRouteIndex);
+	ReadOnlyMethod(IsRecalledTrader);
 	Method(RecallTrader);
 	Method(EndTrader);
 
-	Method(GetBaseRangedCombatStrength);
+	ReadOnlyMethod(GetBaseRangedCombatStrength);
 	Method(SetBaseRangedCombatStrength);
-	Method(GetDamageCombatModifier);
+	ReadOnlyMethod(GetDamageCombatModifier);
 	Method(GetMaxRangedCombatStrength);
-	Method(CanAirAttack);
-	Method(CanAirDefend);
+	ReadOnlyMethod(CanAirAttack);
+	ReadOnlyMethod(CanAirDefend);
 	Method(GetAirCombatDamage);
 	Method(GetRangeCombatDamage);
-	Method(GetAirStrikeDefenseDamage);
+	ReadOnlyMethod(GetAirStrikeDefenseDamage);
 	Method(GetBestInterceptor);
-	Method(GetInterceptorCount);
+	ReadOnlyMethod(GetInterceptorCount);
 	Method(GetBestSeaPillageInterceptor);
 	Method(GetCaptureChance);
 
-	Method(IsAutomated);
-	Method(IsWaiting);
+	ReadOnlyMethod(IsAutomated);
+	ReadOnlyMethod(IsWaiting);
 	Method(IsFortifyable);
-	Method(IsEverFortifyable);
-	Method(FortifyModifier);
+	ReadOnlyMethod(IsEverFortifyable);
+	ReadOnlyMethod(FortifyModifier);
 	Method(ExperienceNeeded);
 	Method(MaxXPValue);
-	Method(IsRanged);
-	Method(IsMustSetUpToRangedAttack);
-	Method(CanSetUpForRangedAttack);
-	Method(IsSetUpForRangedAttack);
-	Method(NoDefensiveBonus);
-	Method(IgnoreBuildingDefense);
-	Method(CanMoveImpassable);
-	Method(CanMoveAllTerrain);
-	Method(IsHoveringUnit);
-	Method(FlatMovementCost);
-	Method(IgnoreTerrainCost);
-	Method(IgnoreTerrainDamage);
-	Method(IgnoreFeatureDamage);
-	Method(ExtraTerrainDamage);
-	Method(ExtraFeatureDamage);
+	ReadOnlyMethod(IsRanged);
+	ReadOnlyMethod(IsMustSetUpToRangedAttack);
+	ReadOnlyMethod(CanSetUpForRangedAttack);
+	ReadOnlyMethod(IsSetUpForRangedAttack);
+	ReadOnlyMethod(NoDefensiveBonus);
+	ReadOnlyMethod(IgnoreBuildingDefense);
+	ReadOnlyMethod(CanMoveImpassable);
+	ReadOnlyMethod(CanMoveAllTerrain);
+	ReadOnlyMethod(IsHoveringUnit);
+	ReadOnlyMethod(FlatMovementCost);
+	ReadOnlyMethod(IgnoreTerrainCost);
+	ReadOnlyMethod(IgnoreTerrainDamage);
+	ReadOnlyMethod(IgnoreFeatureDamage);
+	ReadOnlyMethod(ExtraTerrainDamage);
+	ReadOnlyMethod(ExtraFeatureDamage);
 	Method(GetMovementRules);
 	Method(GetZOCStatus);
 	Method(GetWithdrawChance);
-	Method(GetNearbyImprovementCombatBonus);
-	Method(GetNearbyImprovementBonusRange);
-	Method(GetCombatBonusImprovement);
-	Method(CanCrossMountains);
-	Method(CanCrossOceans);
-	Method(CanCrossIce);
-	Method(IsGGFromBarbarians);
-	Method(IsNeverInvisible);
-	Method(IsInvisible);
-	Method(IsNukeImmune);
-	Method(IsRangeAttackOnlyInDomain);
-	Method(IsCityAttackOnly);
+	ReadOnlyMethod(GetNearbyImprovementCombatBonus);
+	ReadOnlyMethod(GetNearbyImprovementBonusRange);
+	ReadOnlyMethod(GetCombatBonusImprovement);
+	ReadOnlyMethod(CanCrossMountains);
+	ReadOnlyMethod(CanCrossOceans);
+	ReadOnlyMethod(CanCrossIce);
+	ReadOnlyMethod(IsGGFromBarbarians);
+	ReadOnlyMethod(IsNeverInvisible);
+	ReadOnlyMethod(IsInvisible);
+	ReadOnlyMethod(IsNukeImmune);
+	ReadOnlyMethod(IsRangeAttackOnlyInDomain);
+	ReadOnlyMethod(IsCityAttackOnly);
 
-	Method(GetAirInterceptRange);
-	Method(MaxInterceptionProbability);
-	Method(CurrInterceptionProbability);
-	Method(EvasionProbability);
-	Method(WithdrawalProbability);
+	ReadOnlyMethod(GetAirInterceptRange);
+	ReadOnlyMethod(MaxInterceptionProbability);
+	ReadOnlyMethod(CurrInterceptionProbability);
+	ReadOnlyMethod(EvasionProbability);
+	ReadOnlyMethod(WithdrawalProbability);
 
-	Method(GetAdjacentModifier);
-	Method(GetNoAdjacentUnitModifier);
-	Method(GetAttackModifier);
-	Method(GetDefenseModifier);
-	Method(GetRangedDefenseModifier);
-	Method(GetRangedAttackModifier);
-	Method(GetGarrisonRangedAttackModifier);
-	Method(CityAttackModifier);
-	Method(CityDefenseModifier);
-	Method(HillsAttackModifier);
-	Method(HillsDefenseModifier);
-	Method(RoughAttackModifier);
-	Method(OpenAttackModifier);
-	Method(OpenRangedAttackModifier);
-	Method(OpenDefenseModifier);
-	Method(RoughRangedAttackModifier);
-	Method(AttackFortifiedModifier);
-	Method(AttackWoundedModifier);
-	Method(AttackFullyHealedModifier);
-	Method(AttackAbove50Modifier);
-	Method(AttackBelow50Modifier);
-	Method(IsRangedFlankAttack);
-	Method(FlankAttackModifier);
-	Method(RoughDefenseModifier);
-	Method(RoughFromModifier);
-	Method(OpenFromModifier);
-	Method(TerrainAttackModifier);
-	Method(TerrainDefenseModifier);
-	Method(GetTerrainModifierAttack);
-	Method(GetTerrainModifierDefense);
-	Method(FeatureAttackModifier);
-	Method(FeatureDefenseModifier);
-	Method(UnitClassAttackModifier);
-	Method(UnitClassDefenseModifier);
-	Method(UnitCombatModifier);
-	Method(PerAdjacentUnitCombatModifier);
-	Method(PerAdjacentUnitCombatAttackMod);
-	Method(PerAdjacentUnitCombatDefenseMod);
-	Method(IsMounted);
-	Method(IsStrongerDamaged);
-	Method(GetMultiAttackBonus);
-	Method(GetMultiAttackBonusCity);
-	Method(BarbarianCombatBonus);
+	ReadOnlyMethod(GetAdjacentModifier);
+	ReadOnlyMethod(GetNoAdjacentUnitModifier);
+	ReadOnlyMethod(GetAttackModifier);
+	ReadOnlyMethod(GetDefenseModifier);
+	ReadOnlyMethod(GetRangedDefenseModifier);
+	ReadOnlyMethod(GetRangedAttackModifier);
+	ReadOnlyMethod(GetGarrisonRangedAttackModifier);
+	ReadOnlyMethod(CityAttackModifier);
+	ReadOnlyMethod(CityDefenseModifier);
+	ReadOnlyMethod(HillsAttackModifier);
+	ReadOnlyMethod(HillsDefenseModifier);
+	ReadOnlyMethod(RoughAttackModifier);
+	ReadOnlyMethod(OpenAttackModifier);
+	ReadOnlyMethod(OpenRangedAttackModifier);
+	ReadOnlyMethod(OpenDefenseModifier);
+	ReadOnlyMethod(RoughRangedAttackModifier);
+	ReadOnlyMethod(AttackFortifiedModifier);
+	ReadOnlyMethod(AttackWoundedModifier);
+	ReadOnlyMethod(AttackFullyHealedModifier);
+	ReadOnlyMethod(AttackAbove50Modifier);
+	ReadOnlyMethod(AttackBelow50Modifier);
+	ReadOnlyMethod(IsRangedFlankAttack);
+	ReadOnlyMethod(FlankAttackModifier);
+	ReadOnlyMethod(RoughDefenseModifier);
+	ReadOnlyMethod(RoughFromModifier);
+	ReadOnlyMethod(OpenFromModifier);
+	ReadOnlyMethod(TerrainAttackModifier);
+	ReadOnlyMethod(TerrainDefenseModifier);
+	ReadOnlyMethod(GetTerrainModifierAttack);
+	ReadOnlyMethod(GetTerrainModifierDefense);
+	ReadOnlyMethod(FeatureAttackModifier);
+	ReadOnlyMethod(FeatureDefenseModifier);
+	ReadOnlyMethod(UnitClassAttackModifier);
+	ReadOnlyMethod(UnitClassDefenseModifier);
+	ReadOnlyMethod(UnitCombatModifier);
+	ReadOnlyMethod(PerAdjacentUnitCombatModifier);
+	ReadOnlyMethod(PerAdjacentUnitCombatAttackMod);
+	ReadOnlyMethod(PerAdjacentUnitCombatDefenseMod);
+	ReadOnlyMethod(IsMounted);
+	ReadOnlyMethod(IsStrongerDamaged);
+	ReadOnlyMethod(GetMultiAttackBonus);
+	ReadOnlyMethod(GetMultiAttackBonusCity);
+	ReadOnlyMethod(BarbarianCombatBonus);
 	Method(DomainModifier);
 	Method(DomainAttackPercent);
 	Method(DomainDefensePercent);
 	Method(GetStrategicResourceCombatPenalty);
 	Method(GetUnhappinessCombatPenalty);
-	Method(AirSweepCombatMod);
-	Method(GetEmbarkDefensiveModifier);
-	Method(GetCombatModifierFromCapitalDistance);
+	ReadOnlyMethod(AirSweepCombatMod);
+	ReadOnlyMethod(GetEmbarkDefensiveModifier);
+	ReadOnlyMethod(GetCombatModifierFromCapitalDistance);
 
-	Method(SpecialCargo);
+	ReadOnlyMethod(SpecialCargo);
 	Method(DomainCargo);
-	Method(CargoSpace);
+	ReadOnlyMethod(CargoSpace);
 	Method(ChangeCargoSpace);
-	Method(IsFull);
-	Method(CargoSpaceAvailable);
-	Method(HasCargo);
-	Method(CanCargoAllMove);
-	Method(GetUnitAICargo);
-	Method(GetID);
+	ReadOnlyMethod(IsFull);
+	ReadOnlyMethod(CargoSpaceAvailable);
+	ReadOnlyMethod(HasCargo);
+	ReadOnlyMethod(CanCargoAllMove);
+	ReadOnlyMethod(GetUnitAICargo);
+	ReadOnlyMethod(GetID);
 
-	Method(GetHotKeyNumber);
+	ReadOnlyMethod(GetHotKeyNumber);
 	Method(SetHotKeyNumber);
 
-	Method(GetX);
-	Method(GetY);
+	ReadOnlyMethod(GetX);
+	ReadOnlyMethod(GetY);
 	Method(SetXY);
-	Method(At);
-	Method(AtPlot);
+	ReadOnlyMethod(At);
+	ReadOnlyMethod(AtPlot);
 	Method(GetPlot);
 	Method(GetArea);
 	Method(GetReconPlot);
 	Method(SetReconPlot);
 
-	Method(GetGameTurnCreated);
-	Method(GetLastMoveTurn);
+	ReadOnlyMethod(GetGameTurnCreated);
+	ReadOnlyMethod(GetLastMoveTurn);
 
-	Method(GetDamage);
+	ReadOnlyMethod(GetDamage);
 	Method(SetDamage);
 	Method(ChangeDamage);
-	Method(GetMoves);
+	ReadOnlyMethod(GetMoves);
 	Method(SetMoves);
 	Method(ChangeMoves);
 	Method(FinishMoves);
-	Method(IsImmobile);
+	ReadOnlyMethod(IsImmobile);
 
-	Method(GetExperience);
+	ReadOnlyMethod(GetExperience);
 	Method(SetExperience);
 	Method(ChangeExperience);
-	Method(GetExperienceTimes100);
+	ReadOnlyMethod(GetExperienceTimes100);
 	Method(SetExperienceTimes100);
 	Method(ChangeExperienceTimes100);
-	Method(GetLevel);
+	ReadOnlyMethod(GetLevel);
 	Method(SetLevel);
 	Method(ChangeLevel);
-	Method(GetFacingDirection);
+	ReadOnlyMethod(GetFacingDirection);
 	Method(RotateFacingDirectionClockwise);
 	Method(RotateFacingDirectionCounterClockwise);
-	Method(GetCargo);
-	Method(GetFortifyTurns);
-	Method(GetBlitzCount);
-	Method(IsBlitz);
-	Method(GetAmphibCount);
-	Method(IsAmphib);
-	Method(GetRiverCrossingNoPenaltyCount);
-	Method(IsRiverCrossingNoPenalty);
-	Method(IsEnemyRoute);
-	Method(IsAlwaysHeal);
-	Method(IsHealOutsideFriendly);
-	Method(IsHillsDoubleMove);
-	Method(IsGarrisoned);
+	ReadOnlyMethod(GetCargo);
+	ReadOnlyMethod(GetFortifyTurns);
+	ReadOnlyMethod(GetBlitzCount);
+	ReadOnlyMethod(IsBlitz);
+	ReadOnlyMethod(GetAmphibCount);
+	ReadOnlyMethod(IsAmphib);
+	ReadOnlyMethod(GetRiverCrossingNoPenaltyCount);
+	ReadOnlyMethod(IsRiverCrossingNoPenalty);
+	ReadOnlyMethod(IsEnemyRoute);
+	ReadOnlyMethod(IsAlwaysHeal);
+	ReadOnlyMethod(IsHealOutsideFriendly);
+	ReadOnlyMethod(IsHillsDoubleMove);
+	ReadOnlyMethod(IsGarrisoned);
 	Method(GetGarrisonedCity);
 
-	Method(GetExtraVisibilityRange);
-	Method(GetExtraReconRange);
-	Method(GetExtraMoves);
-	Method(GetExtraMoveDiscount);
-	Method(GetExtraRange);
-	Method(GetExtraIntercept);
-	Method(GetExtraEvasion);
-	Method(GetExtraWithdrawal);
-	Method(GetExtraEnemyHeal);
-	Method(GetExtraNeutralHeal);
-	Method(GetExtraFriendlyHeal);
+	ReadOnlyMethod(GetExtraVisibilityRange);
+	ReadOnlyMethod(GetExtraReconRange);
+	ReadOnlyMethod(GetExtraMoves);
+	ReadOnlyMethod(GetExtraMoveDiscount);
+	ReadOnlyMethod(GetExtraRange);
+	ReadOnlyMethod(GetExtraIntercept);
+	ReadOnlyMethod(GetExtraEvasion);
+	ReadOnlyMethod(GetExtraWithdrawal);
+	ReadOnlyMethod(GetExtraEnemyHeal);
+	ReadOnlyMethod(GetExtraNeutralHeal);
+	ReadOnlyMethod(GetExtraFriendlyHeal);
 
-	Method(GetSameTileHeal);
-	Method(GetAdjacentTileHeal);
+	ReadOnlyMethod(GetSameTileHeal);
+	ReadOnlyMethod(GetAdjacentTileHeal);
 
 	Method(GetExtraCombatPercent);
-	Method(GetVsUnhappyMod);
-	Method(GetBorderCombatStrengthModifier);
-	Method(GetCombatStrengthModifierPerMarriage);
-	Method(GetCombatStrengthModifierPerMarriageCap);
-	Method(GetCSMarriageStrength);
-	Method(GetFriendlyLandsModifier);
-	Method(GetStrengthThisTurnFromPreviousSamePromotionAttacks);
-	Method(GetFriendlyLandsAttackModifier);
-	Method(GetOutsideFriendlyLandsModifier);
-	Method(GetExtraCityAttackPercent);
-	Method(GetExtraCityDefensePercent);
-	Method(GetExtraHillsAttackPercent);
-	Method(GetExtraHillsDefensePercent);
+	ReadOnlyMethod(GetVsUnhappyMod);
+	ReadOnlyMethod(GetBorderCombatStrengthModifier);
+	ReadOnlyMethod(GetCombatStrengthModifierPerMarriage);
+	ReadOnlyMethod(GetCombatStrengthModifierPerMarriageCap);
+	ReadOnlyMethod(GetCSMarriageStrength);
+	ReadOnlyMethod(GetFriendlyLandsModifier);
+	ReadOnlyMethod(GetStrengthThisTurnFromPreviousSamePromotionAttacks);
+	ReadOnlyMethod(GetFriendlyLandsAttackModifier);
+	ReadOnlyMethod(GetOutsideFriendlyLandsModifier);
+	ReadOnlyMethod(GetExtraCityAttackPercent);
+	ReadOnlyMethod(GetExtraCityDefensePercent);
+	ReadOnlyMethod(GetExtraHillsAttackPercent);
+	ReadOnlyMethod(GetExtraHillsDefensePercent);
 
-	Method(GetExtraOpenAttackPercent);
-	Method(GetExtraOpenRangedAttackMod);
-	Method(GetExtraRoughAttackPercent);
-	Method(GetExtraRoughRangedAttackMod);
-	Method(GetExtraAttackFortifiedMod);
-	Method(GetExtraAttackWoundedMod);
-	Method(GetExtraOpenDefensePercent);
+	ReadOnlyMethod(GetExtraOpenAttackPercent);
+	ReadOnlyMethod(GetExtraOpenRangedAttackMod);
+	ReadOnlyMethod(GetExtraRoughAttackPercent);
+	ReadOnlyMethod(GetExtraRoughRangedAttackMod);
+	ReadOnlyMethod(GetExtraAttackFortifiedMod);
+	ReadOnlyMethod(GetExtraAttackWoundedMod);
+	ReadOnlyMethod(GetExtraOpenDefensePercent);
 
-	Method(GetPillageChange);
-	Method(GetUpgradeDiscount);
-	Method(GetExperiencePercent);
+	ReadOnlyMethod(GetPillageChange);
+	ReadOnlyMethod(GetUpgradeDiscount);
+	ReadOnlyMethod(GetExperiencePercent);
 
-	Method(IsOutOfAttacks);
+	ReadOnlyMethod(IsOutOfAttacks);
 	Method(SetMadeAttack);
-	Method(isOutOfInterceptions);
+	ReadOnlyMethod(isOutOfInterceptions);
 	Method(SetMadeInterception);
 
-	Method(IsPromotionReady);
+	ReadOnlyMethod(IsPromotionReady);
 	Method(SetPromotionReady);
-	Method(GetOwner);
-	Method(GetVisualOwner);
-	Method(GetCombatOwner);
-	Method(GetOriginalOwner);
+	ReadOnlyMethod(GetOwner);
+	ReadOnlyMethod(GetVisualOwner);
+	ReadOnlyMethod(GetCombatOwner);
+	ReadOnlyMethod(GetOriginalOwner);
 	Method(SetOriginalOwner);
-	Method(GetTeam);
-	Method(GetUnitFlagIconOffset);
-	Method(GetUnitPortraitOffset);
+	ReadOnlyMethod(GetTeam);
+	ReadOnlyMethod(GetUnitFlagIconOffset);
+	ReadOnlyMethod(GetUnitPortraitOffset);
 
-	Method(GetUnitType);
-	Method(GetUnitClassType);
-	Method(GetLeaderUnitType);
+	ReadOnlyMethod(GetUnitType);
+	ReadOnlyMethod(GetUnitClassType);
+	ReadOnlyMethod(GetLeaderUnitType);
 	Method(SetLeaderUnitType);
-	Method(IsNearGreatGeneral);
-	Method(GetGreatGeneralAuraBonus);
-	Method(IsStackedGreatGeneral);
-	Method(IsIgnoreGreatGeneralBenefit);
-	Method(GetReverseGreatGeneralModifier);
-	Method(GetGreatGeneralCombatModifier);
-	Method(GetAuraRange);
-	Method(GetAuraEffect);
-	Method(IsNearSapper);
-	Method(IsHalfNearSapper);
+	ReadOnlyMethod(IsNearGreatGeneral);
+	ReadOnlyMethod(GetGreatGeneralAuraBonus);
+	ReadOnlyMethod(IsStackedGreatGeneral);
+	ReadOnlyMethod(IsIgnoreGreatGeneralBenefit);
+	ReadOnlyMethod(GetReverseGreatGeneralModifier);
+	ReadOnlyMethod(GetGreatGeneralCombatModifier);
+	ReadOnlyMethod(GetAuraRange);
+	ReadOnlyMethod(GetAuraEffect);
+	ReadOnlyMethod(IsNearSapper);
+	ReadOnlyMethod(IsHalfNearSapper);
 	Method(GetNearbyUnitClassModifierFromUnitClass);
-	Method(GetSapperAreaEffectBonus);
-	Method(GetGiveCombatModToUnit);
+	ReadOnlyMethod(GetSapperAreaEffectBonus);
+	ReadOnlyMethod(GetGiveCombatModToUnit);
 	Method(GetNearbyCityBonusCombatMod);
-	Method(GetNearbyImprovementModifier);
-	Method(IsFriendlyUnitAdjacent);
-	Method(IsNoFriendlyUnitAdjacent);
+	ReadOnlyMethod(GetNearbyImprovementModifier);
+	ReadOnlyMethod(IsFriendlyUnitAdjacent);
+	ReadOnlyMethod(IsNoFriendlyUnitAdjacent);
 	Method(GetNumEnemyUnitsAdjacent);
-	Method(IsEnemyCityAdjacent);
+	ReadOnlyMethod(IsEnemyCityAdjacent);
 
 	Method(GetTransportUnit);
-	Method(IsCargo);
+	ReadOnlyMethod(IsCargo);
 
-	Method(GetExtraDomainModifier);
+	ReadOnlyMethod(GetExtraDomainModifier);
 
 	Method(GetName);
 	Method(GetNameNoDesc);
 	Method(HasName);
-	Method(GetNameKey);
+	ReadOnlyMethod(GetNameKey);
 	Method(SetName);
 	Method(GetCityName);
-	Method(IsTerrainDoubleMove);
-	Method(IsFeatureDoubleMove);
-	Method(IsTerrainHalfMove);
-	Method(IsFeatureHalfMove);
+	ReadOnlyMethod(IsTerrainDoubleMove);
+	ReadOnlyMethod(IsFeatureDoubleMove);
+	ReadOnlyMethod(IsTerrainHalfMove);
+	ReadOnlyMethod(IsFeatureHalfMove);
 
-	Method(GetScriptData);
+	ReadOnlyMethod(GetScriptData);
 	Method(SetScriptData);
-	Method(GetScenarioData);
+	ReadOnlyMethod(GetScenarioData);
 	Method(SetScenarioData);
 
-	Method(GetExtraTerrainAttackPercent);
-	Method(GetExtraTerrainDefensePercent);
-	Method(GetExtraFeatureAttackPercent);
-	Method(GetExtraFeatureDefensePercent);
-	Method(GetExtraUnitCombatModifier);
-	Method(GetExtraUnitCombatModifierAttack);
-	Method(GetExtraUnitCombatModifierDefense);
-	Method(GetUnitClassModifier);
+	ReadOnlyMethod(GetExtraTerrainAttackPercent);
+	ReadOnlyMethod(GetExtraTerrainDefensePercent);
+	ReadOnlyMethod(GetExtraFeatureAttackPercent);
+	ReadOnlyMethod(GetExtraFeatureDefensePercent);
+	ReadOnlyMethod(GetExtraUnitCombatModifier);
+	ReadOnlyMethod(GetExtraUnitCombatModifierAttack);
+	ReadOnlyMethod(GetExtraUnitCombatModifierDefense);
+	ReadOnlyMethod(GetUnitClassModifier);
 
 	Method(CanAcquirePromotion);
 	Method(CanAcquirePromotionAny);
-	Method(IsPromotionValid);
-	Method(IsHasPromotion);
+	ReadOnlyMethod(IsPromotionValid);
+	ReadOnlyMethod(IsHasPromotion);
 	Method(SetHasPromotion);
-	Method(GetPromotionDuration);
-	Method(GetTurnPromotionGained);
+	ReadOnlyMethod(GetPromotionDuration);
+	ReadOnlyMethod(GetTurnPromotionGained);
 
 	Method(SetActivityType);
-	Method(GetActivityType);
-	Method(IsReadyToMove);
-	Method(IsBusy);
+	ReadOnlyMethod(GetActivityType);
+	ReadOnlyMethod(IsReadyToMove);
+	ReadOnlyMethod(IsBusy);
 
-	Method(GetReligion);
+	ReadOnlyMethod(GetReligion);
 	Method(GetConversionStrength);
-	Method(GetSpreadsLeft);
-	Method(GetChargesLeft);
+	ReadOnlyMethod(GetSpreadsLeft);
+	ReadOnlyMethod(GetChargesLeft);
 	Method(GetNumFollowersAfterInquisitor);
 	Method(GetMajorityReligionAfterInquisitor);
 	Method(GetNumFollowersAfterSpread);
@@ -582,8 +583,8 @@ void CvLuaUnit::Register(ScriptingApiCollection::Object& kType)
 	Method(SetConversionStrength);
 	Method(SetSpreadsLeft);
 
-	Method(GetTourismBlastStrength);
-	Method(GetTourismBlastLength);
+	ReadOnlyMethod(GetTourismBlastStrength);
+	ReadOnlyMethod(GetTourismBlastLength);
 
 	Method(GetGreatWorkSlotType);
 
@@ -598,16 +599,16 @@ void CvLuaUnit::Register(ScriptingApiCollection::Object& kType)
 	Method(ExecuteSpecialExploreMove);
 
 	Method(SetDeployFromOperationTurn);
-	Method(IsHigherPopThan);
+	ReadOnlyMethod(IsHigherPopThan);
 	Method(GetResistancePower);
-	Method(GetAllianceCSStrength);
-	Method(GetCombatModFromUnitLevel);
-	Method(GetMonopolyAttackBonus);
-	Method(GetMonopolyDefenseBonus);
-	Method(IsHigherTechThan);
-	Method(IsLargerCivThan);
+	ReadOnlyMethod(GetAllianceCSStrength);
+	ReadOnlyMethod(GetCombatModFromUnitLevel);
+	ReadOnlyMethod(GetMonopolyAttackBonus);
+	ReadOnlyMethod(GetMonopolyDefenseBonus);
+	ReadOnlyMethod(IsHigherTechThan);
+	ReadOnlyMethod(IsLargerCivThan);
 
-	Method(IsRangedSupportFire);
+	ReadOnlyMethod(IsRangedSupportFire);
 
 	Method(GetAIOperationInfo);
 	Method(GetMissionInfo);
@@ -760,12 +761,13 @@ int CvLuaUnit::lGetPathEndTurnPlot(lua_State* L)
 //bool generatePath(CvPlot* pToPlot, int iMaxTurns);
 int CvLuaUnit::lGeneratePath(lua_State* L)
 {
+	enum { col_X, col_Y, col_RemainingMovement, col_Turn, col_UITurn, col_Flags, col_Invisible, col_AdjInvisible, col_count };
+	static const char* const col_names[col_count] = { "X", "Y", "RemainingMovement", "Turn", "UITurn", "Flags", "Invisible", "AdjInvisible" };
 	CvUnit* pkUnit = GetInstance(L);
 	CvPlot* pkPlot = CvLuaPlot::GetInstance(L, 2);
 	const int iMaxTurns = lua_tointeger(L, 3);
 
-	lua_createtable(L, 0, 0);
-	int iCount = 1;
+	ScriptCall::Table<col_count> arr = L->pushCreateTable(col_names);
 
 	//no caching!
 	SPathFinderUserData data(pkUnit, CvUnit::MOVEFLAG_IGNORE_STACKING_SELF, iMaxTurns);
@@ -775,25 +777,15 @@ int CvLuaUnit::lGeneratePath(lua_State* L)
 	{
 		const SPathNode& kNode = newPath.vPlots[i];
 
-		lua_createtable(L, 0, 0);
-		const int t = lua_gettop(L);
-		lua_pushinteger(L, kNode.x);
-		lua_setfield(L, t, "X");
-		lua_pushinteger(L, kNode.y);
-		lua_setfield(L, t, "Y");
-		lua_pushinteger(L, kNode.moves);
-		lua_setfield(L, t, "RemainingMovement");
-		lua_pushinteger(L, kNode.turns);
-		lua_setfield(L, t, "Turn");
-		lua_pushinteger(L, PathHelpers::GetUITurnNumber(pkUnit, kNode));
-		lua_setfield(L, t, "UITurn");
-		lua_pushinteger(L, 0);
-		lua_setfield(L, t, "Flags");
-		lua_pushboolean(L, !newPath.get(i)->isVisible(pkUnit->getTeam()) ); //don't have that info, make it up
-		lua_setfield(L, t, "Invisible");
-		lua_pushboolean(L, newPath.get(i)->isAdjacentNonvisible(pkUnit->getTeam()) ); //don't have that info, make it up
-		lua_setfield(L, t, "AdjInvisible");
-		lua_rawseti(L, -2, iCount++);
+		arr.beginNextRow();
+		arr.set<col_X>(kNode.x);
+		arr.set<col_Y>(kNode.y);
+		arr.set<col_RemainingMovement>(kNode.moves);
+		arr.set<col_Turn>(kNode.turns);
+		arr.set<col_UITurn>(PathHelpers::GetUITurnNumber(pkUnit, kNode));
+		arr.set<col_Flags>(0);
+		arr.set<col_Invisible>(!newPath.get(i)->isVisible(pkUnit->getTeam())); //don't have that info, make it up
+		arr.set<col_AdjInvisible>(newPath.get(i)->isAdjacentNonvisible(pkUnit->getTeam())); //don't have that info, make it up
 	}
 
 	return 1;
@@ -801,10 +793,11 @@ int CvLuaUnit::lGeneratePath(lua_State* L)
 //------------------------------------------------------------------------------
 int CvLuaUnit::lGetActivePath(lua_State* L)
 {
+	enum { col_X, col_Y, col_RemainingMovement, col_Turn, col_Flags, col_Invisible, col_AdjInvisible, col_count };
+	static const char* const col_names[col_count] = { "X", "Y", "RemainingMovement", "Turn", "Flags", "Invisible", "AdjInvisible" };
 	CvUnit* pkUnit = GetInstance(L);
 
-	lua_createtable(L, 0, 0);
-	int iCount = 1;
+	ScriptCall::Table<col_count> arr = L->pushCreateTable(col_names);
 
 	CvPlot* pDestPlot = pkUnit->LastMissionPlot();
 	if (!pDestPlot)
@@ -818,23 +811,14 @@ int CvLuaUnit::lGetActivePath(lua_State* L)
 	{
 		const SPathNode& kNode = newPath.vPlots[i];
 
-		lua_createtable(L, 0, 0);
-		const int t = lua_gettop(L);
-		lua_pushinteger(L, kNode.x);
-		lua_setfield(L, t, "X");
-		lua_pushinteger(L, kNode.y);
-		lua_setfield(L, t, "Y");
-		lua_pushinteger(L, kNode.moves);
-		lua_setfield(L, t, "RemainingMovement");
-		lua_pushinteger(L, kNode.turns);
-		lua_setfield(L, t, "Turn");
-		lua_pushinteger(L, 0);
-		lua_setfield(L, t, "Flags");
-		lua_pushboolean(L, !newPath.get(i)->isVisible(pkUnit->getTeam())); //don't have that info, make it up
-		lua_setfield(L, t, "Invisible");
-		lua_pushboolean(L, newPath.get(i)->isAdjacentNonvisible(pkUnit->getTeam())); //don't have that info, make it up
-		lua_setfield(L, t, "AdjInvisible");
-		lua_rawseti(L, -2, iCount++);
+		arr.beginNextRow();
+		arr.set<col_X>(kNode.x);
+		arr.set<col_Y>(kNode.y);
+		arr.set<col_RemainingMovement>(kNode.moves);
+		arr.set<col_Turn>(kNode.turns);
+		arr.set<col_Flags>(0);
+		arr.set<col_Invisible>(!newPath.get(i)->isVisible(pkUnit->getTeam())); //don't have that info, make it up
+		arr.set<col_AdjInvisible>(newPath.get(i)->isAdjacentNonvisible(pkUnit->getTeam())); //don't have that info, make it up
 	}
 
 	return 1;
@@ -843,10 +827,11 @@ int CvLuaUnit::lGetActivePath(lua_State* L)
 //-----Returns the proper path for queued move orders
 int CvLuaUnit::lGetWaypointPath(lua_State* L)
 {
+	enum { col_X, col_Y, col_RemainingMovement, col_Turn, col_Flags, col_Invisible, col_AdjInvisible, col_count };
+	static const char* const col_names[col_count] = { "X", "Y", "RemainingMovement", "Turn", "Flags", "Invisible", "AdjInvisible" };
 	CvUnit* pkUnit = GetInstance(L);
 
-	lua_createtable(L, 0, 0);
-	int iCount = 1;
+	ScriptCall::Table<col_count> arr = L->pushCreateTable(col_names);
 
 	int fromX = pkUnit->getX();
 	int fromY = pkUnit->getY();
@@ -867,23 +852,14 @@ int CvLuaUnit::lGetWaypointPath(lua_State* L)
 		{
 			const SPathNode& kNode = newPath.vPlots[i];
 
-			lua_createtable(L, 0, 0);
-			const int t = lua_gettop(L);
-			lua_pushinteger(L, kNode.x);
-			lua_setfield(L, t, "X");
-			lua_pushinteger(L, kNode.y);
-			lua_setfield(L, t, "Y");
-			lua_pushinteger(L, kNode.moves);
-			lua_setfield(L, t, "RemainingMovement");
-			lua_pushinteger(L, kNode.turns);
-			lua_setfield(L, t, "Turn");
-			lua_pushinteger(L, 0);
-			lua_setfield(L, t, "Flags");
-			lua_pushboolean(L, !newPath.get(i)->isVisible(pkUnit->getTeam())); //don't have that info, make it up
-			lua_setfield(L, t, "Invisible");
-			lua_pushboolean(L, newPath.get(i)->isAdjacentNonvisible(pkUnit->getTeam())); //don't have that info, make it up
-			lua_setfield(L, t, "AdjInvisible"); 
-			lua_rawseti(L, -2, iCount++);
+			arr.beginNextRow();
+			arr.set<col_X>(kNode.x);
+			arr.set<col_Y>(kNode.y);
+			arr.set<col_RemainingMovement>(kNode.moves);
+			arr.set<col_Turn>(kNode.turns);
+			arr.set<col_Flags>(0);
+			arr.set<col_Invisible>(!newPath.get(i)->isVisible(pkUnit->getTeam())); //don't have that info, make it up
+			arr.set<col_AdjInvisible>(newPath.get(i)->isAdjacentNonvisible(pkUnit->getTeam())); //don't have that info, make it up
 		}
 		
 		fromX = toX;
@@ -894,14 +870,15 @@ int CvLuaUnit::lGetWaypointPath(lua_State* L)
 //-----Returns the proper path for queued move orders
 int CvLuaUnit::lGeneratePathToNextWaypoint(lua_State* L)
 {
+	enum { col_X, col_Y, col_RemainingMovement, col_Turn, col_Flags, col_Invisible, col_AdjInvisible, col_count };
+	static const char* const col_names[col_count] = { "X", "Y", "RemainingMovement", "Turn", "Flags", "Invisible", "AdjInvisible" };
 	CvUnit* pkUnit = GetInstance(L);
 	CvPlot* pkPlot = pkUnit->LastMissionPlot();
 	CvPlot* pDestPlot = CvLuaPlot::GetInstance(L, 2);
 	if (!pDestPlot)
 		return 0;
 
-	lua_createtable(L, 0, 0);
-	int iCount = 1;
+	ScriptCall::Table<col_count> arr = L->pushCreateTable(col_names);
 
 	//no caching!
 	SPathFinderUserData data(pkUnit, 0, INT_MAX);
@@ -911,23 +888,14 @@ int CvLuaUnit::lGeneratePathToNextWaypoint(lua_State* L)
 	{
 		const SPathNode& kNode = newPath.vPlots[i];
 
-		lua_createtable(L, 0, 0);
-		const int t = lua_gettop(L);
-		lua_pushinteger(L, kNode.x);
-		lua_setfield(L, t, "X");
-		lua_pushinteger(L, kNode.y);
-		lua_setfield(L, t, "Y");
-		lua_pushinteger(L, kNode.moves);
-		lua_setfield(L, t, "RemainingMovement");
-		lua_pushinteger(L, kNode.turns);
-		lua_setfield(L, t, "Turn");
-		lua_pushinteger(L, 0);
-		lua_setfield(L, t, "Flags");
-		lua_pushboolean(L, !newPath.get(i)->isVisible(pkUnit->getTeam())); //don't have that info, make it up
-		lua_setfield(L, t, "Invisible");
-		lua_pushboolean(L, newPath.get(i)->isAdjacentNonvisible(pkUnit->getTeam())); //don't have that info, make it up
-		lua_setfield(L, t, "AdjInvisible");
-		lua_rawseti(L, -2, iCount++);
+		arr.beginNextRow();
+		arr.set<col_X>(kNode.x);
+		arr.set<col_Y>(kNode.y);
+		arr.set<col_RemainingMovement>(kNode.moves);
+		arr.set<col_Turn>(kNode.turns);
+		arr.set<col_Flags>(0);
+		arr.set<col_Invisible>(!newPath.get(i)->isVisible(pkUnit->getTeam())); //don't have that info, make it up
+		arr.set<col_AdjInvisible>(newPath.get(i)->isAdjacentNonvisible(pkUnit->getTeam())); //don't have that info, make it up
 	}
 
 	return 1;
@@ -937,13 +905,14 @@ int CvLuaUnit::lGeneratePathToNextWaypoint(lua_State* L)
 // GetPotentialRangeAttackTargetPlots(plot)
 int CvLuaUnit::lGetPotentialRangeAttackTargetPlots(lua_State* L)
 {
+	enum { col_X, col_Y, col_count };
+	static const char* const col_names[col_count] = { "X", "Y" };
 	CvUnit* pUnit = GetInstance(L);
 	CvPlot* pOrigin = CvLuaPlot::GetInstance(L, 2);
 	if (!pOrigin)
 		return 0;
 
-	lua_createtable(L, 0, 0);
-	int iCount = 1;
+	ScriptCall::Table<col_count> arr = L->pushCreateTable(col_names);
 
 	// Aircraft and special promotions make us ignore LOS
 	bool bIgnoreLOS = pUnit->IsRangeAttackIgnoreLOS() || pUnit->getDomainType() == DOMAIN_AIR;
@@ -976,13 +945,9 @@ int CvLuaUnit::lGetPotentialRangeAttackTargetPlots(lua_State* L)
 					continue;
 			}
 
-			lua_createtable(L, 0, 0);
-			const int t = lua_gettop(L);
-			lua_pushinteger(L, pCandidate->getX());
-			lua_setfield(L, t, "X");
-			lua_pushinteger(L, pCandidate->getY());
-			lua_setfield(L, t, "Y");
-			lua_rawseti(L, -2, iCount++);
+			arr.beginNextRow();
+			arr.set<col_X>(pCandidate->getX());
+			arr.set<col_Y>(pCandidate->getY());
 		}
 	}
 
@@ -993,13 +958,14 @@ int CvLuaUnit::lGetPotentialRangeAttackTargetPlots(lua_State* L)
 // GetPotentialRangeAttackOriginPlots(plot)
 int CvLuaUnit::lGetPotentialRangeAttackOriginPlots(lua_State* L)
 {
+	enum { col_X, col_Y, col_count };
+	static const char* const col_names[col_count] = { "X", "Y" };
 	CvUnit* pUnit = GetInstance(L);
 	CvPlot* pTarget = CvLuaPlot::GetInstance(L, 2);
 	if (!pTarget)
 		return 0;
 
-	lua_createtable(L, 0, 0);
-	int iCount = 1;
+	ScriptCall::Table<col_count> arr = L->pushCreateTable(col_names);
 
 	// Aircraft and special promotions make us ignore LOS
 	bool bIgnoreLOS = pUnit->IsRangeAttackIgnoreLOS() || pUnit->getDomainType() == DOMAIN_AIR;
@@ -1035,13 +1001,9 @@ int CvLuaUnit::lGetPotentialRangeAttackOriginPlots(lua_State* L)
 					continue;
 			}
 
-			lua_createtable(L, 0, 0);
-			const int t = lua_gettop(L);
-			lua_pushinteger(L, pCandidate->getX());
-			lua_setfield(L, t, "X");
-			lua_pushinteger(L, pCandidate->getY());
-			lua_setfield(L, t, "Y");
-			lua_rawseti(L, -2, iCount++);
+			arr.beginNextRow();
+			arr.set<col_X>(pCandidate->getX());
+			arr.set<col_Y>(pCandidate->getY());
 		}
 	}
 
@@ -2425,7 +2387,7 @@ int CvLuaUnit::lSetUnitAIType(lua_State* L)
 	CvUnit* pkUnit = GetInstance(L);
 	const UnitAITypes eUnitAI = (UnitAITypes)lua_tointeger(L, 2);
 	pkUnit->AI_setUnitAIType(eUnitAI);
-	return 1;
+	return 0;
 }
 //------------------------------------------------------------------------------
 //int /*DomainTypes*/ getDomainType();

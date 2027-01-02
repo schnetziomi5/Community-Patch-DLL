@@ -8,8 +8,6 @@
 #include "CvGameCoreDLLPCH.h"
 #include "CvGameCoreUtils.h"
 #include "CvInternalGameCoreUtils.h"
-#include "Exe/CvExeApi.h"
-#include "Exe/CvExeSymbols.h"
 #include <algorithm>
 #include "CvUnit.h"
 #include "CvPlayerAI.h"
@@ -22,388 +20,8 @@
 #include "CvInfos.h"
 #include "CvImprovementClasses.h"
 #include "CvGlobals.h"
-#include "psapi.h"
-#include <time.h> // CvAssertDlg
+#include <time.h> // ShowAssertFailure
 
-#include "ICvDLLUserInterface.h"
-
-// must be included after all other headers
-#include "LintFree.h"
-// 64 KB: the compressor gets most of its speed-up by then, and one buffer of this size per save section is
-// small next to the game's memory use.
-static const unsigned int BUFFERED_WRITE_STREAM_SIZE = 64 * 1024;
-
-CvBufferedWriteStream::CvBufferedWriteStream(FDataStream& kTarget) :
-	m_kTarget(kTarget),
-	m_pBuffer(FNEW(char[BUFFERED_WRITE_STREAM_SIZE], c_eCiv5GameplayDLL, 0)),
-	m_uiUsed(0)
-{
-	SetDesiredEndianNess(kTarget.GetDesiredEndianNess());
-}
-
-CvBufferedWriteStream::~CvBufferedWriteStream()
-{
-	// Callers flush at the end of the section; bytes left here belong to a save that failed part way.
-	SAFE_DELETE_ARRAY(m_pBuffer);
-}
-
-unsigned int CvBufferedWriteStream::WriteIt(unsigned int byteCount, const void* buffer)
-{
-	if (m_uiUsed + byteCount > BUFFERED_WRITE_STREAM_SIZE)
-	{
-		Flush();
-		if (byteCount >= BUFFERED_WRITE_STREAM_SIZE)
-			return m_kTarget.WriteIt(byteCount, buffer);
-	}
-	memcpy(m_pBuffer + m_uiUsed, buffer, byteCount);
-	m_uiUsed += byteCount;
-	return byteCount;
-}
-
-void CvBufferedWriteStream::Flush()
-{
-	if (m_uiUsed > 0)
-	{
-		m_kTarget.WriteIt(m_uiUsed, m_pBuffer);
-		m_uiUsed = 0;
-	}
-}
-
-unsigned int CvBufferedWriteStream::ReadIt(unsigned int, void*)
-{
-	ASSERT(false, "CvBufferedWriteStream is write-only");
-	return 0;
-}
-
-void CvBufferedWriteStream::Skip(unsigned int)
-{
-	ASSERT(false, "CvBufferedWriteStream is write-only");
-}
-
-void CvBufferedWriteStream::Rewind()
-{
-	ASSERT(false, "CvBufferedWriteStream is write-only");
-}
-
-bool CvBufferedWriteStream::AtEnd() const
-{
-	return true;
-}
-
-void CvBufferedWriteStream::FastFwd()
-{
-	ASSERT(false, "CvBufferedWriteStream is write-only");
-}
-
-void CvBufferedWriteStream::RaiseException(std::exception& kException) const
-{
-	throw kException;
-}
-
-CvBufferedReadStream* CvBufferedReadStream::s_pActive = NULL;
-
-namespace
-{
-// zlib 1.2.3's z_stream, as the game's zlib1.dll uses it.
-struct ZStream
-{
-	const unsigned char* next_in;
-	unsigned int avail_in;
-	unsigned long total_in;
-	unsigned char* next_out;
-	unsigned int avail_out;
-	unsigned long total_out;
-	const char* msg;
-	void* state;
-	void* zalloc;
-	void* zfree;
-	void* opaque;
-	int data_type;
-	unsigned long adler;
-	unsigned long reserved;
-};
-
-typedef int (__cdecl *InflateFn)(ZStream*, int);
-typedef int (__cdecl *InflateInitFn)(ZStream*, const char*, int);
-typedef int (__cdecl *InflateEndFn)(ZStream*);
-
-const int Z_OK_ = 0;
-const int Z_STREAM_END_ = 1;
-const int Z_SYNC_FLUSH_ = 2;
-const unsigned int SAVE_RECORD_MAX = 0x10000;
-
-InflateFn s_pfnInflate = NULL;
-InflateInitFn s_pfnInflateInit = NULL;
-InflateEndFn s_pfnInflateEnd = NULL;
-}
-
-CvBufferedReadStream::CvBufferedReadStream(FDataStream& kSource) :
-	m_kSource(kSource),
-	m_bDirect(false),
-	m_pZStream(NULL),
-	m_pRaw(NULL),
-	m_pInBuffer(NULL),
-	m_pInflating(NULL),
-	m_pHashContext(NULL),
-	m_pBuffer(NULL),
-	m_uiPos(0),
-	m_uiEnd(0),
-	m_bSourceEnded(false)
-{
-	SetDesiredEndianNess(kSource.GetDesiredEndianNess());
-	m_bDirect = AttachToSaveStream();
-	if (m_bDirect)
-		m_pBuffer = FNEW(char[BUFFERED_WRITE_STREAM_SIZE], c_eCiv5GameplayDLL, 0);
-}
-
-bool CvBufferedReadStream::AttachToSaveStream()
-{
-	const DWORD dwZLibVftable = ExeApi::CvZLibStream_vftable();
-	const DWORD dwMemoryVftable = ExeApi::FMemoryStream_vftable();
-	const DWORD dwSource = ExeApi::CvZLibStream_Source();
-	const DWORD dwZStream = ExeApi::CvZLibStream_ZStream();
-	const DWORD dwInBuffer = ExeApi::CvZLibStream_InBuffer();
-	const DWORD dwInflating = ExeApi::CvZLibStream_Inflating();
-	const DWORD dwReadable = ExeApi::CvZLibStream_Readable();
-	const DWORD dwHashInput = ExeApi::CvZLibStream_HashInput();
-	if (!dwZLibVftable || !dwMemoryVftable || !dwSource || !dwZStream || !dwInBuffer || !dwInflating || !dwReadable || !dwHashInput)
-	{
-		CUSTOMLOG("CvBufferedReadStream: save stream symbols not resolved; reading unbuffered");
-		return false;
-	}
-
-	unsigned char* pObject = reinterpret_cast<unsigned char*>(&m_kSource);
-	if (*reinterpret_cast<DWORD*>(pObject) != dwZLibVftable)
-	{
-		CUSTOMLOG("CvBufferedReadStream: source is not the save stream; reading unbuffered");
-		return false;
-	}
-
-	FDataStream* pRaw = *reinterpret_cast<FDataStream**>(pObject + dwSource);
-	if (pRaw == NULL || *reinterpret_cast<DWORD*>(pRaw) != dwMemoryVftable || pObject[dwReadable] == 0)
-	{
-		CUSTOMLOG("CvBufferedReadStream: save stream not in the expected state (raw %08X vftable %08X, expected %08X, readable %d, hashing %d); reading unbuffered",
-			(unsigned int)pRaw, pRaw ? (unsigned int)*reinterpret_cast<DWORD*>(pRaw) : 0u, (unsigned int)dwMemoryVftable,
-			(int)pObject[dwReadable], (int)pObject[dwHashInput]);
-		return false;
-	}
-
-	if (s_pfnInflate == NULL)
-	{
-		HMODULE hZLib = GetModuleHandleA("zlib1.dll");
-		if (hZLib)
-		{
-			s_pfnInflateInit = reinterpret_cast<InflateInitFn>(GetProcAddress(hZLib, "inflateInit_"));
-			s_pfnInflateEnd = reinterpret_cast<InflateEndFn>(GetProcAddress(hZLib, "inflateEnd"));
-			if (s_pfnInflateInit && s_pfnInflateEnd)
-				s_pfnInflate = reinterpret_cast<InflateFn>(GetProcAddress(hZLib, "inflate"));
-		}
-		if (s_pfnInflate == NULL)
-		{
-			CUSTOMLOG("CvBufferedReadStream: zlib1.dll inflate not found; reading unbuffered");
-			return false;
-		}
-	}
-
-	// Loads hash each record as the stream reads it.
-	if (pObject[dwHashInput] != 0)
-	{
-		if (!ExeApi::CvZLibStream_HashContext() || !ExeSymbols::IsResolved(EXE_CvZLibStream_HashUpdate))
-		{
-			CUSTOMLOG("CvBufferedReadStream: save stream hash not resolved; reading unbuffered");
-			return false;
-		}
-		m_pHashContext = pObject + ExeApi::CvZLibStream_HashContext();
-	}
-
-	m_pRaw = pRaw;
-	m_pZStream = pObject + dwZStream;
-	m_pInBuffer = pObject + dwInBuffer;
-	m_pInflating = pObject + dwInflating;
-
-	// As the stream's first read does.
-	if (*m_pInflating == 0)
-	{
-		ZStream& z = *static_cast<ZStream*>(m_pZStream);
-		z.zalloc = NULL;
-		z.zfree = NULL;
-		z.opaque = NULL;
-		z.next_in = NULL;
-		z.next_out = NULL;
-		z.avail_in = 0;
-		z.avail_out = 0;
-		s_pfnInflateInit(&z, "1.2.3", sizeof(ZStream));
-		*m_pInflating = 1;
-	}
-	return true;
-}
-
-CvBufferedReadStream::~CvBufferedReadStream()
-{
-	SAFE_DELETE_ARRAY(m_pBuffer);
-}
-
-FDataStream& CvBufferedReadStream::Begin(FDataStream& kSource)
-{
-	// A load that failed part way leaves its reader behind.
-	End();
-	s_pActive = FNEW(CvBufferedReadStream(kSource), c_eCiv5GameplayDLL, 0);
-	return *s_pActive;
-}
-
-FDataStream& CvBufferedReadStream::Get(FDataStream& kSource)
-{
-	if (s_pActive && &s_pActive->m_kSource == &kSource)
-		return *s_pActive;
-	return kSource;
-}
-
-void CvBufferedReadStream::End()
-{
-	SAFE_DELETE(s_pActive);
-}
-
-// The save stream's read loop (records of [u32 length][deflate data] from the raw stream, inflated with
-// Z_SYNC_FLUSH), except that it stops at the end of the raw data instead of asking it for another record.
-// A record the stream would refuse (too long, or data inflate rejects) ends it here too: the raw stream is
-// put back where that record starts, and ReadIt hands every later read to the stream itself, which then
-// refuses it the way it always has.
-unsigned int CvBufferedReadStream::Inflate(char* pOut, unsigned int uiSize)
-{
-	ZStream& z = *static_cast<ZStream*>(m_pZStream);
-	z.next_out = reinterpret_cast<unsigned char*>(pOut);
-	z.avail_out = uiSize;
-	while (z.avail_out > 0)
-	{
-		// The last record is in: only output inflate still holds back can follow.
-		bool bLast = false;
-		if (z.avail_in == 0)
-		{
-			if (m_pRaw->GetSizeLeft() == 0)
-			{
-				bLast = true;
-			}
-			else
-			{
-				const unsigned int uiRecordStart = m_pRaw->GetPosition();
-				unsigned int uiLength = 0;
-				if (m_pRaw->ReadIt(sizeof(uiLength), &uiLength) != sizeof(uiLength) || uiLength > SAVE_RECORD_MAX
-					|| m_pRaw->ReadIt(uiLength, m_pInBuffer) != uiLength)
-				{
-					m_pRaw->SetPosition(uiRecordStart);
-					m_bSourceEnded = true;
-					break;
-				}
-				if (m_pHashContext)
-					ExeApi::CvZLibStream_HashUpdate(m_pHashContext, m_pInBuffer, uiLength);
-				z.next_in = m_pInBuffer;
-				z.avail_in = uiLength;
-			}
-		}
-
-		const unsigned int uiOutBefore = z.avail_out;
-		const int iResult = s_pfnInflate(&z, Z_SYNC_FLUSH_);
-		if (iResult == Z_STREAM_END_)
-		{
-			// As the stream does at the end of the deflate data (the game's saves never have one).
-			*m_pInflating = 0;
-			s_pfnInflateEnd(&z);
-			m_bSourceEnded = true;
-			break;
-		}
-		if (bLast)
-		{
-			if (iResult == Z_OK_ && z.avail_out < uiOutBefore)
-				continue;
-			m_bSourceEnded = true;
-			break;
-		}
-		if (iResult != Z_OK_)
-		{
-			m_bSourceEnded = true;
-			break;
-		}
-	}
-	return uiSize - z.avail_out;
-}
-
-unsigned int CvBufferedReadStream::ReadIt(unsigned int byteCount, void* buffer)
-{
-	if (!m_bDirect)
-		return m_kSource.ReadIt(byteCount, buffer);
-
-	char* pDest = static_cast<char*>(buffer);
-	unsigned int uiDone = 0;
-	while (uiDone < byteCount)
-	{
-		if (m_uiPos == m_uiEnd)
-		{
-			// Everything in the save has been read: hand the rest to the stream itself, which then fails
-			// as it always has when asked for more than the save holds.
-			if (m_bSourceEnded)
-				return uiDone + m_kSource.ReadIt(byteCount - uiDone, pDest + uiDone);
-			const unsigned int uiLeft = byteCount - uiDone;
-			if (uiLeft >= BUFFERED_WRITE_STREAM_SIZE)
-			{
-				uiDone += Inflate(pDest + uiDone, uiLeft);
-			}
-			else
-			{
-				m_uiPos = 0;
-				m_uiEnd = Inflate(m_pBuffer, BUFFERED_WRITE_STREAM_SIZE);
-			}
-			continue;
-		}
-		const unsigned int uiCopy = std::min(byteCount - uiDone, m_uiEnd - m_uiPos);
-		memcpy(pDest + uiDone, m_pBuffer + m_uiPos, uiCopy);
-		m_uiPos += uiCopy;
-		uiDone += uiCopy;
-	}
-	return uiDone;
-}
-
-unsigned int CvBufferedReadStream::WriteIt(unsigned int, const void*)
-{
-	ASSERT(false, "CvBufferedReadStream is read-only");
-	return 0;
-}
-
-void CvBufferedReadStream::Skip(unsigned int)
-{
-	ASSERT(false, "CvBufferedReadStream cannot skip");
-}
-
-void CvBufferedReadStream::Rewind()
-{
-	ASSERT(false, "CvBufferedReadStream cannot rewind");
-}
-
-bool CvBufferedReadStream::AtEnd() const
-{
-	if (!m_bDirect)
-		return m_kSource.AtEnd();
-	return m_uiPos == m_uiEnd && m_bSourceEnded;
-}
-
-void CvBufferedReadStream::FastFwd()
-{
-	ASSERT(false, "CvBufferedReadStream cannot fast forward");
-}
-
-unsigned int CvBufferedReadStream::GetEOF() const
-{
-	return m_kSource.GetEOF();
-}
-
-unsigned int CvBufferedReadStream::GetSizeLeft() const
-{
-	return m_kSource.GetSizeLeft();
-}
-
-void CvBufferedReadStream::RaiseException(std::exception& kException) const
-{
-	throw kException;
-}
 
 
 // Returns a shortened version of a source file path for display in assertion dialogs.
@@ -423,38 +41,9 @@ const char* ShortenFilePath(const char* szFile)
 	return szFile;
 }
 
-// CvAssertDlg and CvPreconditionDlg implementation
+// ShowAssertFailure and CvPreconditionDlg implementation
 #ifdef CVASSERT_ENABLE
 #ifdef WIN32
-
-// MessageBox constants
-#define MB_OK               0x00000000L
-#define MB_OKCANCEL         0x00000001L
-#define MB_ABORTRETRYIGNORE 0x00000002L	
-#define MB_YESNOCANCEL      0x00000003L
-#define MB_ICONERROR        0x00000010L
-#define MB_SYSTEMMODAL      0x00001000L
-#define MB_TASKMODAL        0x00002000L
-#define MB_SETFOREGROUND    0x00010000L
-
-// MessageBox default buttons
-#define MB_DEFBUTTON1		0x00000000L
-#define MB_DEFBUTTON2		0x00000100L
-#define MB_DEFBUTTON3		0x00000200L
-
-// MessageBox return values
-#define IDOK     1
-#define IDCANCEL 2
-#define IDABORT  3
-#define IDRETRY  4
-#define IDIGNORE 5
-#define IDYES    6
-#define IDNO     7
-
-// Windows functions
-extern "C" {
-	__declspec(dllimport) int __stdcall MessageBoxA(void* hWnd, const char* lpText, const char* lpCaption, unsigned int uType);
-}
 
 // The game core and UI threads can both assert, so the tracker's map and the
 // log file are guarded. A spin lock needs no construction or teardown; it is
@@ -563,6 +152,13 @@ static struct AssertTracker {
 
 } g_AssertTracker;
 
+// The crash log folder and the minidump path are in the ANSI code page, a message to the engine is in UTF-8.
+static std::string AnsiToUtf8(const char* szAnsi)
+{
+	wchar_t wszPath[MAX_PATH];
+	return MultiByteToWideChar(CP_ACP, 0, szAnsi, -1, wszPath, _countof(wszPath)) > 0 ? Utf16ToUtf8(wszPath) : std::string(szAnsi);
+}
+
 // Formats the shared "Detailed information" block used by every error dialog:
 // Expression/File/Line, the optional message, and the minidump path when one
 // exists (GetLastMiniDumpPath() is a NULL-returning stub in builds without
@@ -570,7 +166,9 @@ static struct AssertTracker {
 static void FormatErrorDetail(char* szOut, size_t cchOut, const char* expr, const char* szFile, unsigned int uiLine, const char* msg)
 {
 	bool bMsg = msg && msg[0] != '\0';
-	const char* dumpPath = GetLastMiniDumpPath();
+	const char* szDumpPath = GetLastMiniDumpPath();
+	const std::string strDumpPath = szDumpPath ? AnsiToUtf8(szDumpPath) : std::string();
+	const bool bDump = !strDumpPath.empty();
 	_snprintf_s(szOut, cchOut, _TRUNCATE,
 		"Expression: %s\n"
 		"File: %s\n"
@@ -579,7 +177,7 @@ static void FormatErrorDetail(char* szOut, size_t cchOut, const char* expr, cons
 		"%s%s%s",
 		expr, ShortenFilePath(szFile), uiLine,
 		bMsg ? "Message: " : "", bMsg ? msg : "", bMsg ? "\n" : "",
-		dumpPath ? "Minidump: " : "", dumpPath ? dumpPath : "", dumpPath ? "\n" : ""
+		bDump ? "Minidump: " : "", strDumpPath.c_str(), bDump ? "\n" : ""
 	);
 }
 
@@ -588,7 +186,7 @@ static void FormatErrorDetail(char* szOut, size_t cchOut, const char* expr, cons
 // Returns false if the network interface is not available (caller falls back).
 static bool TrySendErrorChat(const char* szKind, const char* expr, const char* szFile, unsigned int uiLine, const char* msg)
 {
-	if (!GC.getDLLIFace())
+	if (!gDLL) // the exe has not handed over its interface yet
 		return false;
 
 	bool bMsg = msg && msg[0] != '\0';
@@ -603,11 +201,21 @@ static bool TrySendErrorChat(const char* szKind, const char* expr, const char* s
 		bMsg ? "Message: " : "", bMsg ? msg : "", bMsg ? ", " : "",
 		expr, ShortenFilePath(szFile), uiLine
 	);
-	GC.getDLLIFace()->sendChat(CvString(szBuffer), CHATTARGET_ALL, NO_PLAYER);
+	gNetwork->sendChat(szBuffer, CHATTARGET_ALL, NO_PLAYER);
 	return true;
 }
 
-bool CvAssertDlg(const char* expr, const char* szFile, unsigned int uiLine, bool& bIgnoreAlways, const char* msg)
+// The engine shows the box: this dll may run in a process without a window. eNoEngine is the answer before the engine is
+// set (while this dll loads), when only CvAssert.log tells of the failure.
+static ErrorBoxAnswer ShowErrorBox(const char* szTitle, const char* szText, ErrorBoxButtons eButtons, ErrorBoxAnswer eNoEngine)
+{
+	IEngine* pEngine = gEngine;
+	return pEngine ? static_cast<ErrorBoxAnswer>(pEngine->showErrorBox(szTitle, szText, eButtons)) : eNoEngine;
+}
+
+// Called by CvAssertFailedFormat only. Formerly CvAssertDlg, a public name that clashed with an unused function of the
+// same name in CvGameCoreDLLUtilWin32.lib.
+static bool ShowAssertFailure(const char* expr, const char* szFile, unsigned int uiLine, bool& bIgnoreAlways, const char* msg)
 {
 	if (!expr)
 		return false;
@@ -664,13 +272,12 @@ bool CvAssertDlg(const char* expr, const char* szFile, unsigned int uiLine, bool
 		);
 
 		// Show dialog
-		int nResult = MessageBoxA(NULL, szBuffer, "Assertion Failed",
-			MB_OKCANCEL | MB_ICONERROR | MB_SYSTEMMODAL | MB_SETFOREGROUND | MB_DEFBUTTON2);
+		const ErrorBoxAnswer eAnswer = ShowErrorBox("Assertion Failed", szBuffer, ERROR_BOX_OK_CANCEL, ERROR_BOX_ANSWER_OK);
 
 		// Handle result
-		switch (nResult)
+		switch (eAnswer)
 		{
-		case IDOK:      // Continue execution and ignore this error
+		case ERROR_BOX_ANSWER_OK: // Continue execution and ignore this error
 			g_AssertTracker.IgnoreForSession(assertKey);
 			bIgnoreAlways = true;
 			return false;
@@ -714,24 +321,33 @@ bool CvAssertDlg(const char* expr, const char* szFile, unsigned int uiLine, bool
 		sessionTime / 1000.0f);
 
 	// Show dialog
-	int nResult = MessageBoxA(NULL, szBuffer, "Assertion Failed",
-		MB_YESNOCANCEL | MB_ICONERROR | MB_TASKMODAL);
+	const ErrorBoxAnswer eAnswer = ShowErrorBox("Assertion Failed", szBuffer, ERROR_BOX_YES_NO_CANCEL, ERROR_BOX_ANSWER_NO);
 
 	// Handle result
-	switch (nResult)
+	switch (eAnswer)
 	{
-	case IDYES:      // Break into debugger
+	case ERROR_BOX_ANSWER_YES: // Break into debugger
 		return true;
 
-	case IDNO:       // Continue execution
+	case ERROR_BOX_ANSWER_NO: // Continue execution
 		return false;
 
-	default:         // Ignore always
+	default: // Ignore always
 		g_AssertTracker.IgnoreForSession(assertKey);
 		bIgnoreAlways = true;
 		return false;
 	}
 #endif // VPRELEASE_ERRORMSG
+}
+
+#else // WIN32
+
+// Without Windows there is no box and no log of its own: each failed place is named once in the error output.
+static bool ShowAssertFailure(const char* expr, const char* file, unsigned int line, bool& ignoreAlways, const char* msg)
+{
+	fprintf(stderr, "Assertion failed: %s (%s:%u) %s\n", expr, file, line, msg ? msg : "");
+	ignoreAlways = true;
+	return false;
 }
 
 #endif // WIN32
@@ -783,11 +399,10 @@ void CvPreconditionDlg(const char* expr, const char* szFile, unsigned int uiLine
 	);
 
 	// Show dialog
-	MessageBoxA(NULL, szBuffer, "Error",
-		MB_OK | MB_ICONERROR | MB_SYSTEMMODAL | MB_SETFOREGROUND);
+	ShowErrorBox("Error", szBuffer, ERROR_BOX_OK, ERROR_BOX_ANSWER_OK);
 
 #else // VPRELEASE_ERRORMSG
-	// Do NOT reuse CvAssertDlg here: its "No - Continue" / "Cancel - Ignore"
+	// Do NOT reuse ShowAssertFailure here: its "No - Continue" / "Cancel - Ignore"
 	// options are lies for a precondition - PRECONDITION executes
 	// BUILTIN_TRAP() unconditionally after this function returns.
 	_snprintf_s(szBuffer, _countof(szBuffer), _TRUNCATE,
@@ -798,12 +413,13 @@ void CvPreconditionDlg(const char* expr, const char* szFile, unsigned int uiLine
 		"CvAssert.log, crashes.log and a minidump will be in the folder '%s'.\n"
 		"\nAttach a debugger now if you want to inspect the live process.",
 		szDetail,
-		GetCrashLogDir()
+		AnsiToUtf8(GetCrashLogDir()).c_str()
 	);
 
-	MessageBoxA(NULL, szBuffer, "Precondition Failed",
-		MB_OK | MB_ICONERROR | MB_TASKMODAL | MB_SETFOREGROUND);
+	ShowErrorBox("Precondition Failed", szBuffer, ERROR_BOX_OK, ERROR_BOX_ANSWER_OK);
 #endif // VPRELEASE_ERRORMSG
+#else // WIN32
+	fprintf(stderr, "Precondition failed: %s (%s:%u) %s\n", expr, szFile, uiLine, msg ? msg : "");
 #endif // WIN32
 #endif // CVASSERT_ENABLE
 }
@@ -827,7 +443,7 @@ CV_FAILURE_NOINLINE void CvAssertFailedFormat(const char* expr, const char* file
     // A no-message ASSERT formerly called format(message) through CvString's
     // implicit const char* conversion, producing a discarded empty result.
     CvString::format(message);
-    if (CvAssertDlg(expr, file, line, ignore, message.c_str()))
+    if (ShowAssertFailure(expr, file, line, ignore, message.c_str()))
         { CVASSERT_BREAKPOINT; }
 }
 CV_FAILURE_NOINLINE void CvAssertFailedFormat(const char* expr, const char* file, unsigned int line, bool& ignore, const char* format, ...)
@@ -837,7 +453,7 @@ CV_FAILURE_NOINLINE void CvAssertFailedFormat(const char* expr, const char* file
     va_start(args, format);
     CvString::formatv(message, format, args);
     va_end(args);
-    if (CvAssertDlg(expr, file, line, ignore, message.c_str()))
+    if (ShowAssertFailure(expr, file, line, ignore, message.c_str()))
         { CVASSERT_BREAKPOINT; }
 }
 #endif
@@ -2685,20 +2301,9 @@ CvString FormatYieldTimes100(int iYieldTimes100)
 }
 
 //------------------------------------------------------------------------------
-void PrintMemoryInfo(const char* hint)
+void StripSpecialCharacters(CvString& str)
 {
-	DWORD processID = GetCurrentProcessId();
-
-	// Print information about the memory usage of the process.
-	HANDLE hProcess = OpenProcess(PROCESS_QUERY_INFORMATION |
-		PROCESS_VM_READ,
-		FALSE, processID);
-	if (NULL == hProcess)
-		return;
-
-	PROCESS_MEMORY_COUNTERS pmc;
-	if (GetProcessMemoryInfo(hProcess, &pmc, sizeof(pmc)))
-		CUSTOMLOG("%s:\tWorkingSetSize\t%08u kB\tPrivateUsage\t%08u kB", hint, pmc.WorkingSetSize/1024, pmc.PagefileUsage/1024);
-
-	CloseHandle(hProcess);
+	std::string::size_type i = 0;
+	while ((i = str.find_first_of("<>&", i)) != std::string::npos)
+		str.erase(i, 1);
 }

@@ -39,7 +39,6 @@
 #include "cvStopWatch.h"
 #include "CvUnitMission.h"
 
-#include "CvDLLUtilDefines.h"
 #include "CvAchievementUnlocker.h"
 
 // For CoCreateGuid (game UUID generation). Declared directly rather than via <objbase.h>,
@@ -51,24 +50,14 @@ extern "C" __declspec(dllimport) long __stdcall CoCreateGuid(GUID* pguid);
 #include "SqliteLogger.h"
 
 // interface uses
-#include "ICvDLLUserInterface.h"
-#include "CvEnumSerialization.h"
-#include "FStlContainerSerialization.h"
-#include "CvStringUtils.h"
 #include "CvBarbarians.h"
 #include "CvGoodyHuts.h"
 
-#include <sstream>
-#include <regex>
-
 #include "CvDiplomacyRequests.h"
 
-#include "CvDllPlot.h"
-#include "FFileSystem.h"
 #include "CvInfosSerializationHelper.h"
 #include "CvCityManager.h"
 #include "CvPlayerManager.h"
-#include "CvDllContext.h"
 
 #include "CvSpanSerialization.h"
 #include "CvEnumMapSerialization.h"
@@ -77,23 +66,21 @@ extern "C" __declspec(dllimport) long __stdcall CoCreateGuid(GUID* pguid);
 #include "../commit_id.inc"
 
 // Public Functions...
-// must be included after all other headers
-#include "LintFree.h"
 
 int GetNextGlobalID() { return GC.getGame().GetNextGlobalID(); }
 unsigned long g_ulTContainerCacheThread = 0;
-int GetJonRand(int iRange) { return GC.getGame().getJonRandNum(iRange,"generic"); }
 
 struct stringHash
 {
 	//taken from std::tr1::hash<string> but modified to look at all characters
-	size_t operator()(const std::string& key) const
+	//the hashes are saved, so they must be 32 bits wide in every build
+	uint32 operator()(const std::string& key) const
 	{
-		size_t _Val = 2166136261U;
+		uint32 _Val = 2166136261U;
 		size_t _First = 0;
 		size_t _Last = key.size();
 		for(; _First < _Last; _First++)
-			_Val = 16777619U * _Val ^ (size_t)key[_First];
+			_Val = 16777619U * _Val ^ (uint32)key[_First];
 		return (_Val);
 	}
 };
@@ -465,7 +452,7 @@ bool CvGame::init2()
 	setFinalInitialized(true);
 
 	if (MOD_EVENTS_TERRAFORMING)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_TerraformingMap, TERRAFORMINGEVENT_LOAD, 0);
+		ScriptingEvents.TerraformingMap.Hook(TERRAFORMINGEVENT_LOAD, 0);
 
 	if (MOD_BALANCE_RESOURCE_MONOPOLIES)
 	{
@@ -478,25 +465,6 @@ bool CvGame::init2()
 	}
 
 	return true;
-}
-
-//------------------------------------------------------------------------------
-// Lua Hooks
-// These are static functions to hook into Lua and relay information to the DLL.
-//------------------------------------------------------------------------------
-int WorldBuilderMapLoaderAddRandomItems(lua_State* L)
-{
-	return CvWorldBuilderMapLoader::AddRandomItems(L);
-}
-//------------------------------------------------------------------------------
-int WorldBuilderMapLoaderLoadModData(lua_State* L)
-{
-	return CvWorldBuilderMapLoader::LoadModData(L);
-}
-//------------------------------------------------------------------------------
-int WorldBuilderMapLoaderRunPostProcessScript(lua_State* L)
-{
-	return CvWorldBuilderMapLoader::RunPostProcessScript(L);
 }
 
 void SetAllPlotsVisible(TeamTypes eTeam)
@@ -526,12 +494,12 @@ bool CvGame::InitMap(CvGameInitialItemsOverrides& kGameInitialItemsOverrides)
 	const bool bWBSave = CvPreGame::isWBMapScript();
 	if(bWBSave)
 	{
-		const CvWorldBuilderMapLoaderMapInfo& kWBMapInfo =
+		const CvWorldBuilderMapInfo& kWBMapInfo =
 		    CvWorldBuilderMapLoader::GetCurrentMapInfo();
 
 		if(kWBMapInfo.uiWidth * kWBMapInfo.uiHeight != 0)
 		{
-			CvMapInitData kMapInitData;
+			MapInitData kMapInitData;
 			kMapInitData.m_bWrapX = kWBMapInfo.bWorldWrap;
 			kMapInitData.m_bWrapY = false;
 			kMapInitData.m_iGridW = kWBMapInfo.uiWidth;
@@ -543,18 +511,12 @@ bool CvGame::InitMap(CvGameInitialItemsOverrides& kGameInitialItemsOverrides)
 			CvWorldBuilderMapLoader::InitMap();
 			CvWorldBuilderMapLoader::ValidateTerrain();
 
-			ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-			if(pkScriptSystem != NULL)
+			if(IRemoteLuaState* pkLua = gEngineSafe->createRemoteLuaState("WorldBuilderMapLoader"))
 			{
-				lua_State* L = pkScriptSystem->CreateLuaThread("WorldBuilderMapLoader");
-				if(L != NULL)
-				{
-					LuaSupport::LuaPCall(L, &WorldBuilderMapLoaderAddRandomItems);
-					LuaSupport::LuaPCall(L, &WorldBuilderMapLoaderLoadModData);
-					LuaSupport::LuaPCall(L, &WorldBuilderMapLoaderRunPostProcessScript);
-
-					pkScriptSystem->FreeLuaThread(L);
-				}
+				CvWorldBuilderMapLoader::AddRandomItems(*pkLua);
+				CvWorldBuilderMapLoader::LoadModData(*pkLua);
+				CvWorldBuilderMapLoader::RunPostProcessScript(*pkLua);
+				pkLua->release();
 			}
 		}
 		else
@@ -563,7 +525,7 @@ bool CvGame::InitMap(CvGameInitialItemsOverrides& kGameInitialItemsOverrides)
 			ASSERT(0, "Empty World Builder Map!");
 
 			// Make the map at least 1 x 1 to avoid crashes
-			CvMapInitData kMapInitData;
+			MapInitData kMapInitData;
 			kMapInitData.m_bWrapX = false;
 			kMapInitData.m_bWrapY = false;
 			kMapInitData.m_iGridW = 1;
@@ -581,7 +543,7 @@ bool CvGame::InitMap(CvGameInitialItemsOverrides& kGameInitialItemsOverrides)
 
 		CvMapGenerator* pGenerator = FNEW(CvMapGenerator(strMapName.c_str()), c_eMPoolTypeGame, 0);
 
-		CvMapInitData kData;
+		MapInitData kData;
 		if(pGenerator->GetMapInitData(kData, CvPreGame::worldSize()))
 			kMap.init(&kData);
 		else
@@ -644,6 +606,13 @@ void CvGame::InitPlayers()
 	HandicapTypes eCSHandicap = (HandicapTypes)GD_INT_GET(MINOR_CIV_HANDICAP);
 	bool bNoReligion = GC.getGame().isOption(GAMEOPTION_NO_RELIGION);
 	bool bNoPolicies = GC.getGame().isOption(GAMEOPTION_NO_POLICIES);
+
+	// The players of the last game may still be here. They are initialized one after the other below, and the first one only
+	// gets the turn if nobody else has it.
+	for (int iI = 0; iI < MAX_PLAYERS; iI++)
+	{
+		GET_PLAYER(static_cast<PlayerTypes>(iI)).uninit();
+	}
 
 	// Init teams
 	for (int iI = 0; iI < MAX_TEAMS; iI++)
@@ -1296,49 +1265,6 @@ void CvGame::reset(HandicapTypes eHandicap, bool bConstructorCall)
 
 	m_fCurrentTurnTimerPauseDelta = 0.f;
 
-	CvString strUTF8DatabasePath = gDLL->GetCacheFolderPath();
-	strUTF8DatabasePath += "Civ5SavedGameDatabase.db";
-
-	std::wstring wstrDatabasePath = CvStringUtils::FromUTF8ToUTF16(strUTF8DatabasePath);
-
-	if(DeleteFileW(wstrDatabasePath.c_str()) == FALSE)
-	{
-		DWORD dwDeleteError = GetLastError();
-		if(dwDeleteError != ERROR_FILE_NOT_FOUND)
-		{
-			const char* szReason = NULL;
-			switch(dwDeleteError)
-			{
-			case ERROR_SHARING_VIOLATION:
-			case ERROR_LOCK_VIOLATION:
-				szReason = "the file is currently open in another process (another game instance, antivirus, or a backup/sync tool)";
-				break;
-			case ERROR_ACCESS_DENIED:
-				szReason = "access was denied (the file may be read-only or the cache folder permissions are restrictive)";
-				break;
-			case ERROR_PATH_NOT_FOUND:
-				szReason = "the containing cache folder does not exist";
-				break;
-			default:
-				szReason = "of an unrecognized error";
-				break;
-			}
-
-			ASSERT(false, CvString::format("Warning! Cannot delete existing Civ5SavedGameDatabase at '%s' because %s (Win32 error %lu).", strUTF8DatabasePath.c_str(), szReason, dwDeleteError).c_str());
-		}
-	}
-
-	Database::Connection db;
-	if(db.Open(strUTF8DatabasePath.c_str(), Database::OPEN_CREATE | Database::OPEN_READWRITE | Database::OPEN_FULLMUTEX))
-	{
-		db.Execute("CREATE TABLE SimpleValues(Name TEXT Primary Key, Value VARIANT)");
-	}
-	else
-	{
-		ASSERT(false, CvString::format("Warning! Cannot create new Civ5SavedGameDatabase at '%s'.", strUTF8DatabasePath.c_str()).c_str());
-	}
-
-
 	m_eHandicap = eHandicap;
 
 	if(!bConstructorCall)
@@ -1632,32 +1558,16 @@ bool ExternalPause()
 }
 #endif
 
-// The thread which is running CvGame::update(), 0 outside of it.
-static DWORD s_dwUpdateThread = 0;
-
-namespace {
-struct UpdateThreadScope
-{
-	UpdateThreadScope() : m_dwPrevious(s_dwUpdateThread) { s_dwUpdateThread = GetCurrentThreadId(); }
-	~UpdateThreadScope() { s_dwUpdateThread = m_dwPrevious; }
-
-	DWORD m_dwPrevious;
-};
-}
-
-//	---------------------------------------------------------------------------
-/// Is the caller the game core's own update, and not the UI?
-/// gDLL->IsGameCoreThread() alone can't tell: it is always false when the game core has no thread of its own
-/// (EnableGameCoreThreading = 0 in config.ini) and its updates run on the main thread, like the UI.
-bool CvGame::IsGameCoreUpdate()
-{
-	return s_dwUpdateThread == GetCurrentThreadId() || gDLL->IsGameCoreThread();
-}
-
 //	---------------------------------------------------------------------------
 void CvGame::update()
 {
-	const UpdateThreadScope kUpdateThread;
+	Threading::UpdateScope kUpdateScope;
+	if (!kUpdateScope.acquired())
+		return;
+	// Keeps every reader out for the whole update, except where the lock is lifted (script events, the tactical AI's
+	// pauses). To be narrowed down to what readers cannot survive.
+	Threading::WriteScope kWriteScope;
+
 	g_ulTContainerCacheThread = GetCurrentThreadId(); // see TContainer::Get
 	UpdateDeferredLayout();
 
@@ -1679,13 +1589,7 @@ void CvGame::update()
 
 	// Send a Lua event at the start of the update
 	{
-		ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-		if(pkScriptSystem)
-		{
-			CvLuaArgsHandle args;
-			bool bResult = false;
-			LuaSupport::CallHook(pkScriptSystem, "GameCoreUpdateBegin", args.get(), bResult);
-		}
+		ScriptingEvents.GameCoreUpdateBegin.Hook();
 	}
 
 	// if the game is single player, it's ok to block all processing until
@@ -1770,13 +1674,7 @@ void CvGame::update()
 
 	// Send a Lua event at the end of the update
 	{
-		ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-		if(pkScriptSystem)
-		{
-			CvLuaArgsHandle args;
-			bool bResult = false;
-			LuaSupport::CallHook(pkScriptSystem, "GameCoreUpdateEnd", args.get(), bResult);
-		}
+		ScriptingEvents.GameCoreUpdateEnd.Hook();
 	}
 }
 
@@ -2059,8 +1957,7 @@ void CvGame::updateSelectionList()
 		return;
 	}
 
-	CvInterfacePtr<ICvUnit1> pDllHeadSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pDllHeadSelectedUnit.get());
+	CvUnit* pkHeadSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if((pkHeadSelectedUnit == NULL) || !(pkHeadSelectedUnit->ReadyToSelect()))
 	{
@@ -2070,8 +1967,7 @@ void CvGame::updateSelectionList()
 		}
 	}
 
-	pDllHeadSelectedUnit.reset(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	pkHeadSelectedUnit = GC.UnwrapUnitPointer(pDllHeadSelectedUnit.get());
+	pkHeadSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if((pkHeadSelectedUnit == NULL) || !(pkHeadSelectedUnit->ReadyToSelect()))
 	{
@@ -2099,8 +1995,7 @@ void CvGame::updateSelectionList()
 			cycleUnits(true);
 		}
 
-		pDllHeadSelectedUnit.reset(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-		pkHeadSelectedUnit = GC.UnwrapUnitPointer(pDllHeadSelectedUnit.get());
+		pkHeadSelectedUnit = ObjectHandles::headSelectedUnit();
 
 		if(pkHeadSelectedUnit != NULL)
 		{
@@ -2124,7 +2019,7 @@ bool CvGame::hasTurnTimerExpired(PlayerTypes playerID)
 	bool isLocalPlayer = getActivePlayer() == playerID;
 	if(isOption(GAMEOPTION_END_TURN_TIMER_ENABLED) && !isPaused() && GC.getGame().getGameState() == GAMESTATE_ON)
 	{
-		ICvUserInterface2* iface = GC.GetEngineUserInterface();
+		LegacyUserInterfaceShim* iface = GC.GetEngineUserInterface();
 		if(getElapsedGameTurns() > 0)
 		{
 			if(isLocalPlayer && (!gDLL->allAICivsProcessedThisTurn() || !allUnitAIProcessed()))
@@ -2216,16 +2111,7 @@ bool CvGame::hasTurnTimerExpired(PlayerTypes playerID)
 			// RED <<<<<
 			if (MOD_EVENTS_RED_TURN)
 			{
-				ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-				if(pkScriptSystem)
-				{	
-					CvLuaArgsHandle args;
-
-					args->Push(getActivePlayer());
-
-					bool bResult = false;
-					LuaSupport::CallHook(pkScriptSystem, "TurnComplete", args.get(), bResult);
-				}
+				ScriptingEvents.TurnComplete.Hook(getActivePlayer());
 			}
 			// RED >>>>>
 
@@ -2256,7 +2142,7 @@ void CvGame::updateTestEndTurn()
 	PlayerTypes activePlayerID = getActivePlayer();
 	CvPlayer& activePlayer = GET_PLAYER(activePlayerID);
 
-	ICvUserInterface2* pkIface = GC.GetEngineUserInterface();
+	LegacyUserInterfaceShim* pkIface = GC.GetEngineUserInterface();
 	if (activePlayer.isTurnActive())
 	{
 		// check notifications
@@ -2335,16 +2221,7 @@ void CvGame::updateTestEndTurn()
 									if (MOD_EVENTS_RED_TURN)
 										// RED <<<<<
 									{
-										ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-										if (pkScriptSystem)
-										{
-											CvLuaArgsHandle args;
-
-											args->Push(getActivePlayer());
-
-											bool bResult = false;
-											LuaSupport::CallHook(pkScriptSystem, "TurnComplete", args.get(), bResult);
-										}
+										ScriptingEvents.TurnComplete.Hook(getActivePlayer());
 									}
 									// RED >>>>>
 
@@ -2380,10 +2257,9 @@ void CvGame::updateTestEndTurn()
 		{
 			bool hasSelection = false;
 
-			CvInterfacePtr<ICvUnit1> pDllHeadSelectedUnit(pkIface->GetHeadSelectedUnit());
-			if(pDllHeadSelectedUnit)
+			if(CvUnit* pkHeadSelectedUnit = ObjectHandles::headSelectedUnit())
 			{
-				hasSelection = pDllHeadSelectedUnit->IsSelected();
+				hasSelection = pkHeadSelectedUnit->IsSelected();
 			}
 
 			if(!hasSelection && !pkIface->waitingForRemotePlayers())
@@ -2398,16 +2274,7 @@ void CvGame::updateTestEndTurn()
 						if (MOD_EVENTS_RED_TURN)
 						// RED <<<<<
 						{
-							ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-							if(pkScriptSystem)
-							{	
-								CvLuaArgsHandle args;
-
-								args->Push(getActivePlayer());
-
-								bool bResult = false;
-								LuaSupport::CallHook(pkScriptSystem, "TurnComplete", args.get(), bResult);
-							}
+							ScriptingEvents.TurnComplete.Hook(getActivePlayer());
 						}
 						// RED >>>>>
 
@@ -2587,9 +2454,7 @@ void CvGame::cycleCities(bool bForward, bool bAdd)
 {
 	CvCity* pSelectCity = NULL;
 
-	CvInterfacePtr<ICvCity1> pHeadSelectedCity(GC.GetEngineUserInterface()->getHeadSelectedCity());
-
-	CvCity* pkHeadSelectedCity = GC.UnwrapCityPointer(pHeadSelectedCity.get());
+	CvCity* pkHeadSelectedCity = ObjectHandles::headSelectedCity();
 
 	if((pkHeadSelectedCity != NULL) && ((pkHeadSelectedCity->getTeam() == getActiveTeam()) || isDebugMode()))
 	{
@@ -2623,15 +2488,14 @@ void CvGame::cycleCities(bool bForward, bool bAdd)
 
 	if(pSelectCity != NULL)
 	{
-		CvInterfacePtr<ICvCity1> pDllSelectedCity = GC.WrapCityPointer(pSelectCity);
 		if(bAdd)
 		{
 			GC.GetEngineUserInterface()->clearSelectedCities();
-			GC.GetEngineUserInterface()->addSelectedCity(pDllSelectedCity.get());
+			gUI->addSelectedCity(*pSelectCity);
 		}
 		else
 		{
-			GC.GetEngineUserInterface()->selectCity(pDllSelectedCity.get());
+			gUI->selectCity(*pSelectCity);
 		}
 	}
 }
@@ -2640,7 +2504,7 @@ void CvGame::cycleCities(bool bForward, bool bAdd)
 void CvGame::cycleUnits(bool bClear, bool bForward, bool bWorkers)
 {
 	PlayerTypes eActivePlayer = getActivePlayer();
-	ICvUserInterface2* pUI = GC.GetEngineUserInterface();
+	LegacyUserInterfaceShim* pUI = GC.GetEngineUserInterface();
 	CvPlayerAI& theActivePlayer = GET_PLAYER(eActivePlayer);
 
 	if (MOD_AI_CONTROL_UNITS)
@@ -2649,8 +2513,7 @@ void CvGame::cycleUnits(bool bClear, bool bForward, bool bWorkers)
 		return;
 	}
 
-	CvInterfacePtr<ICvUnit1> pDllSelectedUnit(pUI->GetHeadSelectedUnit());
-	CvUnit* pCycleUnit = GC.UnwrapUnitPointer(pDllSelectedUnit.get());
+	CvUnit* pCycleUnit = ObjectHandles::headSelectedUnit();
 	if(pCycleUnit != NULL && pCycleUnit->getOwner() != eActivePlayer)
 	{
 		pCycleUnit = NULL;
@@ -2676,8 +2539,7 @@ void CvGame::cycleUnits(bool bClear, bool bForward, bool bWorkers)
 		pCycleUnit->plot()->updateCenterUnit();
 	}
 
-	pDllSelectedUnit.reset(pUI->GetHeadSelectedUnit());
-	CvUnit* pCurrentSelectedUnit = GC.UnwrapUnitPointer(pDllSelectedUnit.get());
+	CvUnit* pCurrentSelectedUnit = ObjectHandles::headSelectedUnit();
 	if((pCycleUnit != pCurrentSelectedUnit) || ((pCycleUnit != NULL) && pCycleUnit->ReadyToSelect()))
 	{
 		pUI->lookAtSelectionPlot();
@@ -2787,8 +2649,7 @@ bool CvGame::cyclePlotUnits(CvPlot* pPlot, bool bForward, bool bAuto, int iCount
 				}
 				else
 				{
-					CvInterfacePtr<ICvUnit1> pDllLoopUnit = GC.WrapUnitPointer(pLoopUnit);
-					GC.GetEngineUserInterface()->InsertIntoSelectionList(pDllLoopUnit.get(), true, false);
+					gUI->insertIntoSelectionList(*pLoopUnit, true, false);
 					return true;
 				}
 			}
@@ -2812,8 +2673,7 @@ void CvGame::selectionListMove(CvPlot* pPlot, bool bShift)
 		return;
 	}
 
-	CvInterfacePtr<ICvUnit1> pSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	CvUnit* pkSelectedUnit = GC.UnwrapUnitPointer(pSelectedUnit.get());
+	CvUnit* pkSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if((pkSelectedUnit == NULL) || (pkSelectedUnit->getOwner() != getActivePlayer()))
 	{
@@ -2838,12 +2698,11 @@ void CvGame::selectionListMove(CvPlot* pPlot, bool bShift)
 //	--------------------------------------------------------------------------------
 void CvGame::selectionListGameNetMessage(int eMessage, int iData2, int iData3, int iData4, int iFlags, bool bAlt, bool bShift)
 {
-	CvInterfacePtr<ICvUnit1> pSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	CvUnit* pkSelectedUnit = GC.UnwrapUnitPointer(pSelectedUnit.get());
+	CvUnit* pkSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if(pkSelectedUnit != NULL)
 	{
-		if(pkSelectedUnit->getOwner() == getActivePlayer() && !pSelectedUnit->IsBusy())
+		if(pkSelectedUnit->getOwner() == getActivePlayer() && !pkSelectedUnit->IsBusy())
 		{
 			GET_PLAYER(getActivePlayer()).GetUnitCycler().SetAnchor(*pkSelectedUnit);
 
@@ -2866,20 +2725,8 @@ void CvGame::selectionListGameNetMessage(int eMessage, int iData2, int iData3, i
 						if (MOD_EVENTS_RED_COMBAT_MISSION)
 						// RED <<<<<
 						{
-							ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-							if(pkScriptSystem && pPlot)
-							{						
-								CvLuaArgsHandle args;
-
-								args->Push(pkSelectedUnit->getOwner());
-								args->Push(pkSelectedUnit->GetID());
-								args->Push(pPlot->getX());
-								args->Push(pPlot->getY());
-								args->Push(iData2);
-
-								bool bResult = false;
-								LuaSupport::CallHook(pkScriptSystem, "PushingMissionTo", args.get(), bResult);
-							}
+							if (pPlot)
+								ScriptingEvents.PushingMissionTo.Hook(pkSelectedUnit->getOwner(), pkSelectedUnit, pPlot->getX(), pPlot->getY(), iData2);
 						}
 						// RED >>>>>
 
@@ -2907,16 +2754,12 @@ void CvGame::selectionListGameNetMessage(int eMessage, int iData2, int iData3, i
 //	--------------------------------------------------------------------------------
 void CvGame::selectedCitiesGameNetMessage(int eMessage, int iData2, int iData3, int iData4, bool bOption, bool bAlt, bool bShift, bool bCtrl)
 {
-	const IDInfo* pSelectedCityNode = NULL;
-	CvCity* pSelectedCity = NULL;
+	std::vector<CvCity*> selectedCities;
+	ObjectHandles::selectedCities(selectedCities);
 
-	pSelectedCityNode = GC.GetEngineUserInterface()->headSelectedCitiesNode();
-
-	while(pSelectedCityNode != NULL)
+	for(std::vector<CvCity*>::const_iterator itCity = selectedCities.begin(); itCity != selectedCities.end(); ++itCity)
 	{
-		pSelectedCity = ::GetPlayerCity(*pSelectedCityNode);
-		pSelectedCityNode = GC.GetEngineUserInterface()->nextSelectedCitiesNode(pSelectedCityNode);
-		ASSERT(pSelectedCity);
+		CvCity* pSelectedCity = *itCity;
 
 		if(pSelectedCity != NULL)
 		{
@@ -2991,8 +2834,7 @@ void CvGame::selectUnit(CvUnit* pUnit, bool bClear, bool bToggle, bool bSound)
 	// DEBUG: Assert if UI interface is null to debug DLL call stack
 	ASSERT(GC.GetEngineUserInterface() != NULL);
 	
-	CvInterfacePtr<ICvUnit1> pOldSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	CvUnit* pkOldSelectedUnit = GC.UnwrapUnitPointer(pOldSelectedUnit.get());
+	CvUnit* pkOldSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	GC.GetEngineUserInterface()->clearSelectedCities();
 
@@ -3005,8 +2847,7 @@ void CvGame::selectUnit(CvUnit* pUnit, bool bClear, bool bToggle, bool bSound)
 
 	pUnit->IncrementFirstTimeSelected();
 
-	CvInterfacePtr<ICvUnit1> pDllUnit = GC.WrapUnitPointer(pUnit);
-	GC.GetEngineUserInterface()->InsertIntoSelectionList(pDllUnit.get(), true, bToggle, bGroup, bSound);
+	gUI->insertIntoSelectionList(*pUnit, true, bToggle, bGroup, bSound);
 
 	gDLL->GameplayMinimapUnitSelect(pUnit->getX(), pUnit->getY());
 
@@ -3065,8 +2906,7 @@ void CvGame::mouseoverUnit(CvUnit *pUnit, bool bEnter)
 				gDLL->TradeVisuals_DeactivatePopupRoute();
 
 				//reactivate selected unit's popup route
-				CvInterfacePtr<ICvUnit1> pSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-				pkSelectedUnit = GC.UnwrapUnitPointer(pSelectedUnit.get());
+				pkSelectedUnit = ObjectHandles::headSelectedUnit();
 				IfTradeUnit_DisplayPopupTradeRoute(pkSelectedUnit);
 			}
 		}
@@ -3117,8 +2957,7 @@ void CvGame::selectGroup(CvUnit* pUnit, bool bShift, bool bCtrl, bool bAlt) cons
 					{
 						if(bAlt || (pLoopUnit->getUnitType() == pUnit->getUnitType()))
 						{
-							CvInterfacePtr<ICvUnit1> pDllLoopUnit = GC.WrapUnitPointer(pLoopUnit);
-							GC.GetEngineUserInterface()->InsertIntoSelectionList(pDllLoopUnit.get(), true, false, bGroup, false, true);
+							gUI->insertIntoSelectionList(*pLoopUnit, true, false, bGroup, false, true);
 						}
 					}
 				}
@@ -3127,8 +2966,7 @@ void CvGame::selectGroup(CvUnit* pUnit, bool bShift, bool bCtrl, bool bAlt) cons
 	}
 	else
 	{
-		CvInterfacePtr<ICvUnit1> pDllUnit = GC.WrapUnitPointer(pUnit);
-		GC.GetEngineUserInterface()->selectUnit(pDllUnit.get(), !bShift, bShift, true);
+		gUI->selectUnit(*pUnit, !bShift, bShift, true);
 	}
 }
 
@@ -3150,8 +2988,7 @@ void CvGame::selectAll(CvPlot* pPlot) const
 
 	if(pSelectUnit != NULL)
 	{
-		CvInterfacePtr<ICvUnit1> pDllSelectUnit = GC.WrapUnitPointer(pSelectUnit);
-		GC.GetEngineUserInterface()->selectGroup(pDllSelectUnit.get(), false, false, true);
+		gUI->selectGroup(*pSelectUnit, false, false, true);
 	}
 }
 
@@ -3184,8 +3021,7 @@ bool CvGame::selectionListIgnoreBuildingDefense()
 {
 	bool bIgnoreBuilding = false;
 	bool bAttackLandUnit = false;
-	CvInterfacePtr<ICvUnit1> pSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	CvUnit* pkSelectedUnit = GC.UnwrapUnitPointer(pSelectedUnit.get());
+	CvUnit* pkSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if(pkSelectedUnit != NULL)
 	{
@@ -3241,8 +3077,7 @@ bool CvGame::canHandleAction(int iAction, CvPlot* pPlot, bool bTestVisible)
 		return false; // XXX hack!
 	}
 
-	CvInterfacePtr<ICvUnit1> pHeadSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-	CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+	CvUnit* pkHeadSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if(pkHeadSelectedUnit != NULL)
 	{
@@ -3306,7 +3141,7 @@ void CvGame::handleAction(int iAction)
 	bAlt = gDLL->altKey();
 	bShift = false;//gDLL->shiftKey();
 
-	CvInterfacePtr<ICvUnit1> pHeadSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
+	CvUnit* pHeadSelectedUnit = ObjectHandles::headSelectedUnit();
 
 	if(!(canHandleAction(iAction)))
 	{
@@ -3327,11 +3162,11 @@ void CvGame::handleAction(int iAction)
 		{
 			if(GC.getInterfaceModeInfo((InterfaceModeTypes)pkActionInfo->getInterfaceModeType())->getSelectAll())
 			{
-				GC.GetEngineUserInterface()->selectGroup(pHeadSelectedUnit.get(), false, false, true);
+				gUI->selectGroup(*pHeadSelectedUnit, false, false, true);
 			}
 			else if(GC.getInterfaceModeInfo((InterfaceModeTypes)pkActionInfo->getInterfaceModeType())->getSelectType())
 			{
-				GC.GetEngineUserInterface()->selectGroup(pHeadSelectedUnit.get(), false, true, false);
+				gUI->selectGroup(*pHeadSelectedUnit, false, true, false);
 			}
 		}
 
@@ -3365,7 +3200,7 @@ void CvGame::handleAction(int iAction)
 						{
 							if(pHeadSelectedUnit)
 							{
-								CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+								CvUnit* pkHeadSelectedUnit = pHeadSelectedUnit;
 								CvPlot* pPlot = pkHeadSelectedUnit->plot();
 								if(pPlot != NULL)
 								{
@@ -3386,7 +3221,7 @@ void CvGame::handleAction(int iAction)
 			{
 				if(pHeadSelectedUnit)
 				{
-					CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+					CvUnit* pkHeadSelectedUnit = pHeadSelectedUnit;
 					CvPlot* pPlot = pkHeadSelectedUnit->plot();
 					if(pPlot != NULL)
 					{
@@ -3414,7 +3249,7 @@ void CvGame::handleAction(int iAction)
 		{
 			if(pHeadSelectedUnit)
 			{
-				CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+				CvUnit* pkHeadSelectedUnit = pHeadSelectedUnit;
 				if (pkHeadSelectedUnit)
 				{
 					GC.getGame().GetGameTrade()->InvalidateTradePathCache(pkHeadSelectedUnit->getOwner());
@@ -3430,7 +3265,7 @@ void CvGame::handleAction(int iAction)
 		{
 			if(pHeadSelectedUnit)
 			{
-				CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+				CvUnit* pkHeadSelectedUnit = pHeadSelectedUnit;
 				if (pkHeadSelectedUnit)
 				{
 					CvPopupInfo kPopup(BUTTONPOPUP_CHOOSE_TRADE_UNIT_NEW_HOME);
@@ -3444,7 +3279,7 @@ void CvGame::handleAction(int iAction)
 		{
 			if(pHeadSelectedUnit)
 			{
-				CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+				CvUnit* pkHeadSelectedUnit = pHeadSelectedUnit;
 				if (pkHeadSelectedUnit)
 				{
 					CvPopupInfo kPopup(BUTTONPOPUP_CHOOSE_ADMIRAL_PORT);
@@ -3548,8 +3383,7 @@ bool CvGame::canDoControl(ControlTypes eControl)
 
 	case CONTROL_CENTERONSELECTION:
 	{
-		CvInterfacePtr<ICvPlot1> pSelectionPlot(GC.GetEngineUserInterface()->getSelectionPlot());
-		if(pSelectionPlot)
+		if(ObjectHandles::selectionPlot())
 		{
 			return true;
 		}
@@ -3629,28 +3463,25 @@ void CvGame::doControl(ControlTypes eControl)
 
 	case CONTROL_SELECTYUNITTYPE:
 	{
-		CvInterfacePtr<ICvUnit1> pHeadSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-		if(pHeadSelectedUnit)
+		if(CvUnit* pHeadSelectedUnit = ObjectHandles::headSelectedUnit())
 		{
-			GC.GetEngineUserInterface()->selectGroup(pHeadSelectedUnit.get(), false, true, false);
+			gUI->selectGroup(*pHeadSelectedUnit, false, true, false);
 		}
 	}
 	break;
 
 	case CONTROL_SELECTYUNITALL:
 	{
-		CvInterfacePtr<ICvUnit1> pHeadSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-		if(pHeadSelectedUnit)
+		if(CvUnit* pHeadSelectedUnit = ObjectHandles::headSelectedUnit())
 		{
-			GC.GetEngineUserInterface()->selectGroup(pHeadSelectedUnit.get(), false, false, true);
+			gUI->selectGroup(*pHeadSelectedUnit, false, false, true);
 		}
 	}
 	break;
 
 	case CONTROL_SELECT_HEALTHY:
 	{
-		CvInterfacePtr<ICvUnit1> pHeadSelectedUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-		CvUnit* pkHeadSelectedUnit = GC.UnwrapUnitPointer(pHeadSelectedUnit.get());
+		CvUnit* pkHeadSelectedUnit = ObjectHandles::headSelectedUnit();
 		GC.GetEngineUserInterface()->ClearSelectionList();
 		if(pkHeadSelectedUnit != NULL)
 		{
@@ -3667,8 +3498,7 @@ void CvGame::doControl(ControlTypes eControl)
 					{
 						if(pUnit->IsHurt())
 						{
-							CvInterfacePtr<ICvUnit1> pDllUnit = GC.WrapUnitPointer(pUnit);
-							GC.GetEngineUserInterface()->InsertIntoSelectionList(pDllUnit.get(), true, false, true, true, true);
+							gUI->insertIntoSelectionList(*pUnit, true, false, true, true, true);
 						}
 					}
 				}
@@ -3694,8 +3524,7 @@ void CvGame::doControl(ControlTypes eControl)
 		CvCity* pCapitalCity = GET_PLAYER(getActivePlayer()).getCapitalCity();
 		if(pCapitalCity != NULL)
 		{
-			CvInterfacePtr<ICvCity1> pDllCapitalCity = GC.WrapCityPointer(pCapitalCity);
-			GC.GetEngineUserInterface()->selectCity(pDllCapitalCity.get());
+			gUI->selectCity(*pCapitalCity);
 		}
 		GC.GetEngineUserInterface()->lookAtSelectionPlot();
 	}
@@ -3727,8 +3556,7 @@ void CvGame::doControl(ControlTypes eControl)
 
 	case CONTROL_NEXTUNIT:
 	{
-		CvInterfacePtr<ICvPlot1> pSelectionPlot(GC.GetEngineUserInterface()->getSelectionPlot());
-		CvPlot* pkSelectionPlot = GC.UnwrapPlotPointer(pSelectionPlot.get());
+		CvPlot* pkSelectionPlot = ObjectHandles::selectionPlot();
 		if(pkSelectionPlot != NULL)
 		{
 			cyclePlotUnits(pkSelectionPlot);
@@ -3738,8 +3566,7 @@ void CvGame::doControl(ControlTypes eControl)
 
 	case CONTROL_PREVUNIT:
 	{
-		CvInterfacePtr<ICvPlot1> pSelectionPlot(GC.GetEngineUserInterface()->getSelectionPlot());
-		CvPlot* pkSelectionPlot = GC.UnwrapPlotPointer(pSelectionPlot.get());
+		CvPlot* pkSelectionPlot = ObjectHandles::selectionPlot();
 		if(pkSelectionPlot != NULL)
 		{
 			cyclePlotUnits(pkSelectionPlot, false);
@@ -3761,12 +3588,12 @@ void CvGame::doControl(ControlTypes eControl)
 		// DEBUG: Assert if UI interface is null to debug DLL call stack
 		ASSERT(GC.GetEngineUserInterface() != NULL);
 		
-		ICvUserInterface2* UI = GC.GetEngineUserInterface();
-		CvInterfacePtr<ICvUnit1> pUnit(UI->getLastSelectedUnit());
+		LegacyUserInterfaceShim* UI = GC.GetEngineUserInterface();
+		CvUnit* pUnit = ObjectHandles::lastSelectedUnit();
 
 		if(pUnit)
 		{
-			UI->selectUnit(pUnit.get(), true);
+			gUI->selectUnit(*pUnit, true);
 			UI->lookAtSelectionPlot();
 		}
 		else
@@ -3774,7 +3601,7 @@ void CvGame::doControl(ControlTypes eControl)
 			cycleUnits(true, false);
 		}
 
-		UI->setLastSelectedUnit(NULL);
+		gUI->setLastSelectedUnit(UnitHandle::none());
 	}
 	break;
 
@@ -3790,16 +3617,7 @@ void CvGame::doControl(ControlTypes eControl)
 			if (MOD_EVENTS_RED_TURN)
 			// RED <<<<<
 			{
-				ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-				if(pkScriptSystem)
-				{	
-					CvLuaArgsHandle args;
-
-					args->Push(getActivePlayer());
-
-					bool bResult = false;
-					LuaSupport::CallHook(pkScriptSystem, "TurnComplete", args.get(), bResult);
-				}
+				ScriptingEvents.TurnComplete.Hook(getActivePlayer());
 			}
 			// RED >>>>>
 
@@ -3829,16 +3647,7 @@ void CvGame::doControl(ControlTypes eControl)
 			if (MOD_EVENTS_RED_TURN)
 			// RED <<<<<
 			{
-				ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-				if(pkScriptSystem)
-				{	
-					CvLuaArgsHandle args;
-
-					args->Push(getActivePlayer());
-
-					bool bResult = false;
-					LuaSupport::CallHook(pkScriptSystem, "TurnComplete", args.get(), bResult);
-				}
+				ScriptingEvents.TurnComplete.Hook(getActivePlayer());
 			}
 			// RED >>>>>
 
@@ -4866,7 +4675,7 @@ void CvGame::setGameTurn(int iNewValue)
 {
 	if(getGameTurn() != iNewValue)
 	{
-		std::string turnMessage = std::string("Game Turn ") + FSerialization::toString(iNewValue) + std::string("\n");
+		std::string turnMessage = CvString::format("Game Turn %d\n", iNewValue);
 		gDLL->netMessageDebugLog(turnMessage);
 
 		CvPreGame::setGameTurn(iNewValue);
@@ -5120,7 +4929,7 @@ void CvGame::SetStaticTutorialActive(bool bStaticTutorialActive)
 bool CvGame::HasAdvisorMessageBeenSeen(const char* szAdvisorMessageName)
 {
 	stringHash hasher;
-	std::tr1::unordered_set<size_t>::iterator it = m_AdvisorMessagesViewed.find( hasher(szAdvisorMessageName) );
+	std::tr1::unordered_set<uint32>::iterator it = m_AdvisorMessagesViewed.find( hasher(szAdvisorMessageName) );
 	return it != m_AdvisorMessagesViewed.end();
 }
 
@@ -5680,23 +5489,7 @@ bool CvGame::circumnavigationAvailable() const
 /// Message from UI to gameplay about something that should happen with regards to diplomacy
 void CvGame::DoFromUIDiploEvent(FromUIDiploEventTypes eEvent, PlayerTypes eAIPlayer, int iArg1, int iArg2)
 {
-	if (MOD_EVENTS_DIPLO_EVENTS)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_UiDiploEvent, eEvent, eAIPlayer, iArg1, iArg2);
-	else
-	{
-		ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-		if(pkScriptSystem)
-		{
-			CvLuaArgsHandle args;
-			args->Push(eEvent);
-			args->Push(eAIPlayer);
-			args->Push(iArg1);
-			args->Push(iArg2);
-
-			bool bResult = false;
-			LuaSupport::CallHook(pkScriptSystem, "UiDiploEvent", args.get(), bResult);
-		}
-	}
+	ScriptingEvents.UiDiploEvent.Hook(eEvent, eAIPlayer, iArg1, iArg2);
 
 	gDLL->sendFromUIDiploEvent(eAIPlayer, eEvent, iArg1, iArg2);
 }
@@ -6373,7 +6166,7 @@ void CvGame::setActivePlayer(PlayerTypes eNewValue, bool bForceHotSeat, bool bAu
 			theMap.updateFog();
 			theMap.updateVisibility();
 
-			ICvUserInterface2* theUI = GC.GetEngineUserInterface();
+			LegacyUserInterfaceShim* theUI = GC.GetEngineUserInterface();
 			theUI->setCanEndTurn(false);
 
 			theUI->clearSelectedCities();
@@ -6807,19 +6600,19 @@ void CvGame::setWinner(TeamTypes eNewWinner, VictoryTypes eNewVictory)
 				//--Don't allow most in multiplayer so friends can't achieve-whore it up together
 				if (MOD_ENABLE_ACHIEVEMENTS && !GC.getGame().isGameMultiPlayer() && kWinningTeamLeader.isHuman(ISHUMAN_ACHIEVEMENTS) && kWinningTeamLeader.isLocalPlayer())
 				{
-					const bool bUsingDLC1Scenario = gDLL->IsModActivated(CIV5_DLC_01_SCENARIO_MODID);
-					const bool bUsingDLC2Scenario = gDLL->IsModActivated(CIV5_DLC_02_SCENARIO_MODID) || gDLL->IsModActivated(CIV5_COMPLETE_SCENARIO1_MODID);
-					const bool bUsingDLC3Scenario = gDLL->IsModActivated(CIV5_DLC_03_SCENARIO_MODID);
-					const bool bUsingDLC4Scenario = gDLL->IsModActivated(CIV5_DLC_04_SCENARIO_MODID);
-					const bool bUsingDLC5Scenario = gDLL->IsModActivated(CIV5_DLC_05_SCENARIO_MODID);
-					const bool bUsingDLC6Scenario = gDLL->IsModActivated(CIV5_DLC_06_SCENARIO_MODID);
+					const bool bUsingDLC1Scenario = gEngine->isScenarioActive(FiraxisScenario::DLC_01);
+					const bool bUsingDLC2Scenario = gEngine->isScenarioActive(FiraxisScenario::DLC_02) || gEngine->isScenarioActive(FiraxisScenario::COMPLETE_1);
+					const bool bUsingDLC3Scenario = gEngine->isScenarioActive(FiraxisScenario::DLC_03);
+					const bool bUsingDLC4Scenario = gEngine->isScenarioActive(FiraxisScenario::DLC_04);
+					const bool bUsingDLC5Scenario = gEngine->isScenarioActive(FiraxisScenario::DLC_05);
+					const bool bUsingDLC6Scenario = gEngine->isScenarioActive(FiraxisScenario::DLC_06);
 
-					const bool bUsingXP1Scenario1 = gDLL->IsModActivated(CIV5_XP1_SCENARIO1_MODID);
-					const bool bUsingXP1Scenario2 = gDLL->IsModActivated(CIV5_XP1_SCENARIO2_MODID);
-					const bool bUsingXP1Scenario3 = gDLL->IsModActivated(CIV5_XP1_SCENARIO3_MODID);
+					const bool bUsingXP1Scenario1 = gEngine->isScenarioActive(FiraxisScenario::EXPANSION_1_1);
+					const bool bUsingXP1Scenario2 = gEngine->isScenarioActive(FiraxisScenario::EXPANSION_1_2);
+					const bool bUsingXP1Scenario3 = gEngine->isScenarioActive(FiraxisScenario::EXPANSION_1_3);
 
-					const bool bUsingXP2Scenario1 = gDLL->IsModActivated(CIV5_XP2_SCENARIO1_MODID);
-					const bool bUsingXP2Scenario2 = gDLL->IsModActivated(CIV5_XP2_SCENARIO2_MODID);
+					const bool bUsingXP2Scenario1 = gEngine->isScenarioActive(FiraxisScenario::EXPANSION_2_1);
+					const bool bUsingXP2Scenario2 = gEngine->isScenarioActive(FiraxisScenario::EXPANSION_2_2);
 
 					const VictoryTypes eVictorySpaceRace = static_cast<VictoryTypes>(1);
 					const VictoryTypes eVictoryDomination = static_cast<VictoryTypes>(2);
@@ -7910,14 +7703,14 @@ void CvGame::setGameState(GameStateTypes eNewValue)
 					//Handle any local losing achievements here.
 
 					//Are we playing DLC_01 - Mongol Scenario??
-					bool bUsingDLC1MongolScenario = gDLL->IsModActivated(CIV5_DLC_01_SCENARIO_MODID);
+					bool bUsingDLC1MongolScenario = gEngine->isScenarioActive(FiraxisScenario::DLC_01);
 					if(bUsingDLC1MongolScenario && getGameTurn() == 100)
 					{
 						gDLL->UnlockAchievement(ACHIEVEMENT_LOSE_SCENARIO_01);
 					}
 
 					//DLC_05 - Achievement for losing Invasion of Korea Scenario as Korea
-					bool bUsingDLC5Scenario = gDLL->IsModActivated(CIV5_DLC_05_SCENARIO_MODID);
+					bool bUsingDLC5Scenario = gEngine->isScenarioActive(FiraxisScenario::DLC_05);
 					if(bUsingDLC5Scenario) // && getGameTurn() == 100)
 					{
 						CvPlayerAI& kLocalPlayer = GET_PLAYER(getActivePlayer());
@@ -8423,7 +8216,7 @@ void CvGame::setName(const char* szName)
 bool CvGame::isDestroyedCityName(const CvString& szName) const
 {
 	stringHash hasher;
-	std::vector<size_t>::const_iterator it = std::find(m_aszDestroyedCities.begin(), m_aszDestroyedCities.end(), hasher(szName.c_str()));
+	std::vector<uint32>::const_iterator it = std::find(m_aszDestroyedCities.begin(), m_aszDestroyedCities.end(), hasher(szName.c_str()));
 	return it != m_aszDestroyedCities.end();
 }
 
@@ -8438,7 +8231,7 @@ void CvGame::addDestroyedCityName(const CvString& szName)
 bool CvGame::isGreatPersonBorn(CvString& szName) const
 {
 	stringHash hasher;
-	std::vector<size_t>::const_iterator it = std::find(m_aszGreatPeopleBorn.begin(), m_aszGreatPeopleBorn.end(), hasher(szName.c_str()));
+	std::vector<uint32>::const_iterator it = std::find(m_aszGreatPeopleBorn.begin(), m_aszGreatPeopleBorn.end(), hasher(szName.c_str()));
 	return it != m_aszGreatPeopleBorn.end();
 }
 
@@ -8461,6 +8254,11 @@ void CvGame::removeGreatPersonBornName(const CvString& szName)
 //	--------------------------------------------------------------------------------
 void CvGame::doTurn()
 {
+#ifdef WIN32
+	// Copy what the logs gained during the last turn (only with KeepLogs set).
+	CopyLogsToArchive(false);
+#endif
+
 	if (MOD_UNIT_KILL_STATS)
 		GC.getMap().DoKillCountDecay();
 
@@ -8739,7 +8537,7 @@ void CvGame::doTurn()
 		{
 			setDesynced(false);
 			CvString strWarningText = GetLocalizedText("TXT_KEY_VP_MP_WARNING_DESYNC");
-			gGlobals.getDLLIFace()->sendChat(strWarningText, CHATTARGET_ALL, NO_PLAYER);
+			gNetwork->sendChat(strWarningText.c_str(), CHATTARGET_ALL, NO_PLAYER);
 		}
 	}
 }
@@ -9695,13 +9493,7 @@ void CvGame::testVictory()
 	bool bEndScore = false;
 
 	// Send a game event to allow a Lua script to set the victory state
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
-	{
-		CvLuaArgsHandle args;
-		bool bResult = false;
-		LuaSupport::CallHook(pkScriptSystem, "GameCoreTestVictory", args.get(), bResult);
-	}
+	ScriptingEvents.GameCoreTestVictory.Hook();
 
 	if(getVictory() != NO_VICTORY)
 	{
@@ -10225,6 +10017,16 @@ int CvGame::randRangeInclusive(int min, int max, const CvSeeder& extraSeed) cons
 	return static_cast<int>(urandLimitInclusive(static_cast<uint>(max) - static_cast<uint>(min), extraSeed) + static_cast<uint>(min));
 }
 
+uint GetRandomChoice(uint uiLimit, const CvSeeder& seed)
+{
+	return GC.getGame().urandLimitExclusive(uiLimit, seed);
+}
+
+int GetRandomWeight(int iLimit, const CvSeeder& seed)
+{
+	return GC.getGame().randRangeExclusive(0, iLimit, seed);
+}
+
 
 //	--------------------------------------------------------------------------------
 int CvGame::calculateSyncChecksum()
@@ -10334,8 +10136,8 @@ void CvGame::debugSyncChecksum()
 		return;
 
 	pLog->Msg( "----global-----\n" );
-	pLog->Msg( CvString::format("MapRandSeed: %I64u\n",getMapRand().getSeed()).c_str() );
-	pLog->Msg( CvString::format("GameRandSeed: %I64u\n",getJonRand().getSeed()).c_str() );
+	pLog->Msg( CvString::format("MapRandSeed: %llu\n",getMapRand().getSeed()).c_str() );
+	pLog->Msg( CvString::format("GameRandSeed: %llu\n",getJonRand().getSeed()).c_str() );
 	pLog->Msg( CvString::format("NCities: %d\n",getNumCities()).c_str() );
 	pLog->Msg( CvString::format("TotalPop: %d\n",getTotalPopulation()).c_str() );
 	pLog->Msg( CvString::format("OwnedPlots: %d\n",GC.getMap().getOwnedPlots()).c_str() );
@@ -11073,7 +10875,6 @@ void CvGame::Read(FDataStream& kStream)
 			// Every array sized by MAX_MAJOR_CIVS may have another size in this save, so reading on would misread all
 			// later data, and the engine has no way to cancel a load once it has started: close the game instead.
 			ReportMajorCivCountMismatch(true, iSaveMaxMajorCivs);
-			TerminateProcess(GetCurrentProcess(), 1);
 		}
 	}
 
@@ -11082,9 +10883,6 @@ void CvGame::Read(FDataStream& kStream)
 
 	// m_intGameId is not serialized; recompute it from the loaded string id for this machine's stats.db.
 	resolveGameDatabaseId();
-
-	// Save game database comes last
-	readSaveGameDB(kStream);
 
 	if(!isNetworkMultiPlayer())
 	{
@@ -11142,10 +10940,10 @@ void CvGame::Read(FDataStream& kStream)
 //	--------------------------------------------------------------------------------
 void CvGame::Write(FDataStream& kStream) const
 {
-#ifdef EA_EVENT_GAME_SAVE // Paz - This will fire before Civ5SavedGameDatabase.db serialization into the gamesave file
+#ifdef EA_EVENT_GAME_SAVE // Paz - This will fire before the engine adds Civ5SavedGameDatabase.db to the save
 	if (m_bSavedOnce && EA_EVENT_GAME_SAVE) // But... running gDLL->GetScriptSystem on initial save causes a game hang, so skip first save
 	{
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_GameSave);
+		ScriptingEvents.GameSave.Hook();
 	}
 #endif
 	// Save header information
@@ -11159,102 +10957,6 @@ void CvGame::Write(FDataStream& kStream) const
 
 	CvStreamSaveVisitor serialVisitor(kStream);
 	Serialize(*this, serialVisitor);
-
-	// Save game database comes last
-	writeSaveGameDB(kStream);
-}
-
-//	--------------------------------------------------------------------------------
-void CvGame::readSaveGameDB(FDataStream& kStream)
-{
-	unsigned int lSize = 0;
-	kStream >> lSize;
-	if (lSize > 0)
-	{
-		//Deserialize the embedded SQLite database file.
-		CvString strUTF8DatabasePath = gDLL->GetCacheFolderPath();
-		strUTF8DatabasePath += "Civ5SavedGameDatabase.db";
-
-		// Need to Convert the UTF-8 string into a wide character string.
-		std::wstring wstrDatabasePath = CvStringUtils::FromUTF8ToUTF16(strUTF8DatabasePath);
-
-		FIFile* pkFile = FFILESYSTEM.Create(wstrDatabasePath.c_str(), FIFile::modeWrite);
-		if (pkFile != NULL)
-		{
-			const unsigned int CHUNK = 1024u * 1024u;
-			byte* szBuffer = new byte[CHUNK];
-			unsigned int uRemaining = lSize;
-			while (uRemaining > 0)
-			{
-				unsigned int uToRead = (uRemaining < CHUNK) ? uRemaining : CHUNK;
-				kStream.ReadIt(uToRead, szBuffer);
-				pkFile->Write(szBuffer, uToRead);
-				uRemaining -= uToRead;
-			}
-			pkFile->Close();
-			delete[] szBuffer;
-		}
-		else
-		{
-			ASSERT(false, "Cannot open Civ5SavedGameDatabase.db for write! Does something have this opened?");
-		}
-	}
-}
-
-//	--------------------------------------------------------------------------------
-void CvGame::writeSaveGameDB(FDataStream& kStream) const
-{
-	CvString strPath = gDLL->GetCacheFolderPath();
-	strPath += "Civ5SavedGameDatabase.db";
-
-	//Need to Convert the UTF-8 string into a wide character string so windows can open this file.
-	wchar_t savePath[MAX_PATH] = { 0 };
-	MultiByteToWideChar(CP_UTF8, 0, strPath.c_str(), -1, savePath, MAX_PATH);
-
-	HANDLE hFile = CreateFileW(savePath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
-	if (hFile != INVALID_HANDLE_VALUE)
-	{
-		DWORD dwSize = GetFileSize(hFile, NULL);
-		if (dwSize != INVALID_FILE_SIZE)
-		{
-			//Serialize out the file size first.
-			kStream << dwSize;
-
-			const DWORD CHUNK = 1024u * 1024u;
-			byte* szBuffer = new byte[CHUNK];
-			DWORD dwRemaining = dwSize;
-			while (dwRemaining > 0)
-			{
-				DWORD dwToRead = (dwRemaining < CHUNK) ? dwRemaining : CHUNK;
-				DWORD dwBytesRead = 0;
-				if (ReadFile(hFile, szBuffer, dwToRead, &dwBytesRead, NULL) != TRUE || dwBytesRead == 0)
-					break;
-				kStream.WriteIt(dwBytesRead, szBuffer);
-				dwRemaining -= dwBytesRead;
-			}
-			delete[] szBuffer;
-		}
-		else
-		{
-			ASSERT(false, "Saved game database exists, but could not get file size???");
-		}
-
-		if (CloseHandle(hFile) == FALSE)
-		{
-			ASSERT(false, "Could not close file handle to saved game database!");
-		}
-	}
-	else
-	{
-		WIN32_FILE_ATTRIBUTE_DATA fileAttributes;
-		if (GetFileAttributesExW(savePath, GetFileExInfoStandard, &fileAttributes) != static_cast<BOOL>(INVALID_FILE_ATTRIBUTES))
-		{
-			ASSERT(false, "Saved game database exists, but could not open it!");
-		}
-
-		DWORD nilSize = 0;
-		kStream << nilSize;
-	}
 }
 
 //	---------------------------------------------------------------------------
@@ -11705,11 +11407,11 @@ CvString CvGame::getDllGuid() const
 {
 	CvString szDllGuid = "";
 	
-	GUID guid = CvDllGameContext::GetSingleton()->GetDLLGUID();
+	const GUID guid = MOD_DLL_GUID;
 	unsigned long d1 = guid.Data1;
 	unsigned short d2 = guid.Data2;
 	unsigned short d3 = guid.Data3;
-	unsigned char* d4 = guid.Data4;
+	const unsigned char* d4 = guid.Data4;
 
 	CvString::format(szDllGuid, "%08X-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X", d1, d2, d3, d4[0], d4[1], d4[2], d4[3], d4[4], d4[5], d4[6], d4[7]);
 
@@ -14006,11 +13708,6 @@ unsigned int CvGame::GetVariableCitySizeFromPopulation(unsigned int nPopulation)
 //------------------------------------------------------------
 
 //	--------------------------------------------------------------------------------
-void CvGame::NetMessageStaticsReset()
-{//The net message system reset its static variables.  
-}
-
-//	--------------------------------------------------------------------------------
 void CvGame::SetLastTurnAICivsProcessed()
 {
 	if(m_lastTurnAICivsProcessed != getGameTurn()){
@@ -14574,509 +14271,4 @@ PlayerTypes CvGame::GetCurrentVisibilityPlayer() const
 TeamTypes CvGame::GetCurrentVisibilityTeam() const
 {
 	return m_eCurrentVisibilityTeam;
-}
-
-// Modpack making functions by Gedemon/cicero225
-bool CvGame::DeleteMPMP()
-{
-	// Logging
-	FILogFile* pLog = LOGFILEMGR.GetLog("ModpackMaker.log", FILogFile::kDontTimeStamp);
-	pLog->Msg("Delete MPMP...");
-
-	// Delete the previous VP_MODPACK folder
-	int iRC = DeleteDirectory("Assets\\DLC\\VP_MODPACK", true);
-	if (iRC)
-	{
-		CvString strTemp = CvString::format("DeleteDirectory failed with Error %d", iRC);
-		pLog->Msg(strTemp);
-		pLog->Msg("--------------------------------------------------------------------------------");
-		return false;
-	}
-	pLog->Msg("MPMP Folder deleted...");
-	pLog->Msg("--------------------------------------------------------------------------------");
-	return true;
-}
-
-bool CvGame::CreateMPMP()
-{
-	// Logging
-	FILogFile* pLog = LOGFILEMGR.GetLog("ModpackMaker.log", FILogFile::kDontTimeStamp);
-	pLog->Msg("Create MPMP Folder...");
-
-	// Create the VP_MODPACK DLC folder
-	CreateDirectory("Assets\\DLC\\VP_MODPACK", NULL);
-
-	// Create the MPModsPack.Civ5Pkg (to do: copy the file from the mods folder)
-	pLog->Msg("Create MPModsPack.Civ5Pkg...");
-	ofstream civ5Pkg("Assets\\DLC\\VP_MODPACK\\MPModsPack.Civ5Pkg");
-	civ5Pkg << "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
-	           "<Civ5Package>\n"
-	           "  <GUID>{b5932ae4-0f4f-498f-9333-e2d31b20e095}</GUID>\n"
-	           "  <SteamApp>235580</SteamApp>\n"
-	           "  <Version>1</Version>\n"
-	           "  <Priority>300</Priority>\n"
-	           "  <Key>bf6d34a0074b7ad4b1d1716475f7f7fe</Key>\n"
-	           "  <PTags>\n"
-	           "    <Tag>Version</Tag>\n"
-	           "  </PTags>\n"
-	           "  <Name>\n"
-	           "    <Value language=\"en_US\">VP Modpack</Value>\n"
-	           "  </Name>\n"
-	           "  <Description>\n"
-	           "    <Value language=\"en_US\">Modpack compatible with VP</Value>\n"
-	           "  </Description>\n"
-	           "  <UISkin name=\"Expansion2Primary\" set=\"Expansion2\" platform=\"Common\">\n"
-	           "    <GameplaySkin>\n"
-	           "      <Directory>Mods</Directory>\n"
-	           "      <Directory>UI</Directory>\n"
-	           "    </GameplaySkin>\n"
-	           "  </UISkin>\n"
-	           "</Civ5Package>\n";
-	civ5Pkg.close();
-
-	// Create subdirs
-	pLog->Msg("Create Subdirs...");
-	CreateDirectory("Assets\\DLC\\VP_MODPACK\\UI", NULL);
-	CreateDirectory("Assets\\DLC\\VP_MODPACK\\Override", NULL);
-	CreateDirectory("Assets\\DLC\\VP_MODPACK\\Mods", NULL);
-
-	// Copy files from the base game for UIAddins
-	pLog->Msg("Copy UI files from base game...");
-	CopyFile("Assets\\DLC\\Expansion2\\UI\\InGame\\InGame.lua", "Assets\\DLC\\VP_MODPACK\\UI\\InGame.lua", false);
-	CopyFile("Assets\\DLC\\Expansion2\\UI\\InGame\\CityView\\CityView.lua", "Assets\\DLC\\VP_MODPACK\\UI\\CityView.lua", false);
-	CopyFile("Assets\\DLC\\Expansion2\\UI\\InGame\\LeaderHead\\LeaderHeadRoot.lua", "Assets\\DLC\\VP_MODPACK\\UI\\LeaderHeadRoot.lua", false);
-
-	// Create empty gameplay files for the base game and DLC (the Database changes will be handled in the override of the base game's files)
-	// This way we keep the database.log clean.
-	pLog->Msg("Create empty gameplay files from the Assets folder");
-	OverrideGamePlayFiles("Assets");
-
-	pLog->Msg("Base Folder created...");
-	pLog->Msg("--------------------------------------------------------------------------------");
-	return true;
-}
-
-bool CvGame::WriteMPMP(const char* szFileName, const char* szDataBase, bool bInitialize)
-{
-	// Logging
-	FILogFile* pLog = LOGFILEMGR.GetLog("ModpackMaker.log", FILogFile::kDontTimeStamp);
-	pLog->Msg("Write Data in file...");
-
-	// Do not allow NULL entries
-	if (szDataBase == NULL || strlen(szDataBase) == 0)
-	{
-		pLog->Msg("szDataBase is NULL, aborting");
-		pLog->Msg("--------------------------------------------------------------------------------");
-		return false;
-	}
-
-	CvString filePath = CvString::format("Assets\\DLC\\VP_MODPACK\\Override\\%s", szFileName);
-
-	ofstream outFile;
-	if (bInitialize)
-		outFile.open(filePath, ofstream::trunc);
-	else
-		outFile.open(filePath, ofstream::out | ofstream::app);
-
-	outFile << szDataBase << endl;
-	outFile.close();
-
-	pLog->Msg("File updated...");
-	pLog->Msg("--------------------------------------------------------------------------------");
-	return true;
-}
-
-bool CvGame::CopyModDataToMPMP(const char* szModName, const char* szId, const char* szVersion)
-{
-	// Logging
-	FILogFile* pLog = LOGFILEMGR.GetLog("ModpackMaker.log", FILogFile::kDontTimeStamp);
-	pLog->Msg(CvString::format("Copy Mod's Data To MPMP Folder for %s", szModName));
-
-	// Get Mods folder
-	DWORD dwType = REG_SZ;
-    HKEY hKey = 0;
-	char strPath[1024];
-	DWORD strPath_length = 1024;
-	const char* subkey = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders";
-	if (::RegOpenKeyExA(HKEY_CURRENT_USER, subkey, 0, KEY_READ, &hKey) == ERROR_SUCCESS)
-	{
-		::RegQueryValueExA(hKey, "Personal", NULL, &dwType, (LPBYTE) strPath, &strPath_length);
-		::RegCloseKey(hKey);
-	}
-	else
-	{
-		pLog->Msg("Failed to open the Explorer registry configuration hive paths, aborting...");
-		pLog->Msg("--------------------------------------------------------------------------------");
-		return false;
-	}
-
-	pLog->Msg(CvString::format("Path to \"My Documents\" folder: %s", strPath));
-
-	CvString strModsPath = CvString::format("%s\\My Games\\Sid Meier's Civilization 5\\MODS", strPath);
-	pLog->Msg(CvString::format("Path to the MODS folder: %s", strModsPath.c_str()));
-
-	// Check mod folder for correct mod, which has the correct id and version in its .modinfo
-	CvString strFolderPath = GetModFromIdAndVersion(strModsPath, szModName, szId, szVersion);
-	if (strFolderPath.empty())
-	{
-		pLog->Msg("Copying mod failed: Folder Not Found");
-		pLog->Msg("--------------------------------------------------------------------------------");
-		return false;
-	}
-
-	// Create new folder in MP Modspack
-	CvString strDLCPath = CvString::format("Assets\\DLC\\VP_MODPACK\\Mods\\%s", szModName);
-	CreateDirectory(strDLCPath, NULL);
-
-	// Copy the mod's files into the new folder
-	int iRC = CopyModFiles(strFolderPath, strDLCPath, "");
-	if (iRC)
-	{
-		pLog->Msg(CvString::format("Copying mod failed with Error %d", iRC));
-		pLog->Msg("--------------------------------------------------------------------------------");
-		return false;
-	}
-
-	pLog->Msg("Mod's Data copied...");
-	pLog->Msg("--------------------------------------------------------------------------------");
-	return true;
-}
-
-// Code from http://forums.codeguru.com/showthread.php?239271-Windows-SDK-File-System-How-to-delete-a-directory-and-subdirectories
-// with minor fixes applied
-int CvGame::DeleteDirectory(const string& refcstrRootDirectory, bool bDeleteSubdirectories)
-{
-
-	string strPattern = refcstrRootDirectory + "\\*.*";
-	WIN32_FIND_DATA FileInformation; // File information
-	HANDLE hFile = ::FindFirstFile(strPattern.c_str(), &FileInformation); // Handle to directory
-	if (hFile != INVALID_HANDLE_VALUE)
-	{
-		bool bSubdirectory = false; // Flag, indicating whether subdirectories have been found
-		do
-		{
-			string cName = FileInformation.cFileName;
-			if (cName != "." && cName != "..")
-			{
-				string strFilePath = refcstrRootDirectory + "\\" + cName;
-
-				if (FileInformation.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-				{
-					if (bDeleteSubdirectories)
-					{
-						// Delete subdirectory
-						int iRC = DeleteDirectory(strFilePath, bDeleteSubdirectories);
-						if (iRC)
-							return iRC;
-					}
-					else
-						bSubdirectory = true;
-				}
-				else
-				{
-					// Set file attributes
-					if (::SetFileAttributes(strFilePath.c_str(), FILE_ATTRIBUTE_NORMAL) == FALSE)
-						return ::GetLastError();
-
-					// Delete file
-					if (::DeleteFile(strFilePath.c_str()) == FALSE)
-						return ::GetLastError();
-				}
-			}
-		} while (::FindNextFile(hFile, &FileInformation) == TRUE);
-
-		// Close handle
-		::FindClose(hFile);
-
-		DWORD dwError = ::GetLastError();
-		if (dwError != ERROR_NO_MORE_FILES)
-			return dwError;
-
-		if (!bSubdirectory)
-		{
-			// Set directory attributes
-			if (::SetFileAttributes(refcstrRootDirectory.c_str(), FILE_ATTRIBUTE_NORMAL) == FALSE)
-				return ::GetLastError();
-
-			// Delete directory
-			if (::RemoveDirectory(refcstrRootDirectory.c_str()) == FALSE)
-				return ::GetLastError();
-		}
-	}
-
-	return 0;
-}
-
-// Recursively copy all gameplay files from the game folder (and empty their contents)
-int CvGame::OverrideGamePlayFiles(const string& refcstrRootDirectory)
-{
-	string strPattern = refcstrRootDirectory + "\\*.*";
-	WIN32_FIND_DATA FileInformation; // File information
-	HANDLE hFile = ::FindFirstFile(strPattern.c_str(), &FileInformation); // Handle to directory
-	if (hFile != INVALID_HANDLE_VALUE)
-	{
-		char szCurrentDir[MAX_PATH];
-		::GetCurrentDirectoryA(MAX_PATH, szCurrentDir);
-
-		do
-		{
-			string cName = FileInformation.cFileName;
-			if (cName != "." && cName != "..")
-			{
-				string strFilePath = refcstrRootDirectory + "\\" + cName;
-
-				if (FileInformation.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-				{
-					// Found subdirectory
-					int iRC = OverrideGamePlayFiles(strFilePath);
-					if (iRC)
-						return iRC;
-				}
-				else
-				{
-					// Filter strictly for XML targets
-					if (cName.size() >= 4 && (_stricmp(cName.c_str() + cName.size() - 4, ".xml") == 0))
-					{
-						// Peek inside the file to check for <GameData> tag
-						ifstream inFile(strFilePath.c_str());
-						if (inFile.is_open())
-						{
-							string strLine;
-							bool bIsGameData = false;
-							int iLinesChecked = 0;
-							while (getline(inFile, strLine) && iLinesChecked < 50)
-							{
-								if (strLine.find("<GameData>") != string::npos)
-								{
-									bIsGameData = true;
-									break;
-								}
-								iLinesChecked++;
-							}
-							inFile.close();
-
-							if (bIsGameData)
-							{
-								string strNewFilePath = string("\\\\?\\") + szCurrentDir + "\\Assets\\DLC\\VP_MODPACK\\Override\\" + cName;
-								ofstream outFile(strNewFilePath.c_str(), ios::trunc);
-							}
-						}
-					}
-				}
-			}
-		} while (::FindNextFile(hFile, &FileInformation) == TRUE);
-
-		// Close handle
-		::FindClose(hFile);
-	}
-	return 0;
-}
-
-// Recursively copy all files from a mod's folder
-int CvGame::CopyModFiles(const string& strModDirectory, const string& strDLCDirectory, const string& strRootModSource)
-{
-	// If strRootModSource is provided, use it. Otherwise, this is the root, so use strModDirectory.
-	const string& strBaseSource = strRootModSource.empty() ? strModDirectory : strRootModSource;
-
-	string strPattern = strModDirectory + "\\*.*";
-	WIN32_FIND_DATA FileInformation;
-	HANDLE hFile = ::FindFirstFile(strPattern.c_str(), &FileInformation);
-
-	int iRC = 0;
-
-	if (hFile != INVALID_HANDLE_VALUE)
-	{
-		// Only log the start statement on the very first top-level call
-		if (strRootModSource.empty())
-		{
-			FILogFile* pLog = LOGFILEMGR.GetLog("ModpackMaker.log", FILogFile::kDontTimeStamp);
-			pLog->Msg("Beginning Mod File Copy...");
-		}
-
-		do
-		{
-			string cName = FileInformation.cFileName;
-			if (cName != "." && cName != "..")
-			{
-				string strFilePath = strModDirectory + "\\" + cName;
-
-				// Calculate relative destination path (e.g., "Art\Textures\Unit.dds")
-				string strRelativePath = strFilePath.substr(strBaseSource.size() + 1);
-				string strNewFilePath = strDLCDirectory + "\\" + strRelativePath;
-
-				if (FileInformation.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-				{
-					// Safely create the matching subdirectory structure in the DLC folder layout
-					::CreateDirectoryA(strNewFilePath.c_str(), NULL);
-
-					// Recurse deeper, passing down the dynamically computed folder destination string
-					iRC = CopyModFiles(strFilePath, strDLCDirectory, strBaseSource);
-					if (iRC != 0)
-					{
-						::FindClose(hFile);
-						return iRC;
-					}
-				}
-				else
-				{
-					// All Lua files with custom entry points need to be listed here
-					const char* specialUiFiles[] = {
-						"InGame.lua",
-						"CityView.lua",
-						"LeaderHeadRoot.lua",
-						"MiniMapPanel.lua",
-						"MapGenerator.lua",
-					};
-
-					int iNumFiles = sizeof(specialUiFiles) / sizeof(specialUiFiles[0]);
-					for (int i = 0; i < iNumFiles; i++)
-					{
-						if (_stricmp(cName.c_str(), specialUiFiles[i]) == 0)
-						{
-							string strUiDest = "Assets\\DLC\\VP_MODPACK\\UI\\" + cName;
-							::CopyFileA(strFilePath.c_str(), strUiDest.c_str(), FALSE);
-							break;
-						}
-					}
-
-					// Safely execute the file copy operation into the tree structure
-					::CopyFileA(strFilePath.c_str(), strNewFilePath.c_str(), FALSE);
-				}
-			}
-		} while (::FindNextFile(hFile, &FileInformation) == TRUE);
-
-		::FindClose(hFile);
-	}
-
-	return iRC;
-}
-
-bool CvGame::AddUIAddinToMPMP(const char* szUIFileName, const char* szAddinFileName)
-{
-	// Logging
-	FILogFile* pLog = LOGFILEMGR.GetLog("ModpackMaker.log", FILogFile::kDontTimeStamp);
-	pLog->Msg("Add UIAddin...");
-
-	// Do not allow NULL entries
-	if (szUIFileName == NULL || strlen(szUIFileName) == 0 || szAddinFileName == NULL || strlen(szAddinFileName) == 0 )
-	{
-		pLog->Msg("One or both FileName(s) are NULL, aborting");
-		pLog->Msg("--------------------------------------------------------------------------------");
-		return false;
-	}
-
-	CvString strUIfilePath = CvString::format("Assets\\DLC\\VP_MODPACK\\UI\\%s", szUIFileName);
-
-	// Check if the file exists
-	DWORD ftyp = GetFileAttributesA(strUIfilePath.c_str());
-	if (ftyp == INVALID_FILE_ATTRIBUTES)
-	{
-		pLog->Msg("UI file does not exist, aborting...");
-		pLog->Msg("--------------------------------------------------------------------------------");
-		return false;
-	}
-
-	CvString strInclude = CvString::format("g_uiAddins[#g_uiAddins + 1] = \"%s\";", szAddinFileName);
-
-	// Check if the LoadNewContext line is already included in the file
-	ifstream checkFile(strUIfilePath.c_str());
-	string line;
-	while (getline(checkFile, line))
-	{
-		if (line.find(strInclude.c_str()) != string::npos)
-		{
-			pLog->Msg("UI Addin entry already exists in target file. Skipping...");
-			pLog->Msg("--------------------------------------------------------------------------------");
-			return true; // Return true because the desired end state is already satisfied
-		}
-	}
-
-	ofstream outFile(strUIfilePath.c_str(), ios::out | ios::app);
-	if (outFile.is_open())
-	{
-		// Leading newline protects against a missing trailing newline in the source file
-		outFile << "\n" << strInclude.c_str() << "\n";
-		outFile.close();
-	}
-	else
-	{
-		pLog->Msg("Failed to open UI file for writing!");
-		pLog->Msg("--------------------------------------------------------------------------------");
-		return false;
-	}
-	
-	pLog->Msg("File updated...");
-	pLog->Msg("--------------------------------------------------------------------------------");
-	return true;
-}
-
-CvString CvGame::GetModFromIdAndVersion(const string& refcstrModsRootDirectory, const string& modName, const string& id, const string& version)
-{
-	FILogFile* pLog = LOGFILEMGR.GetLog("ModpackMaker.log", FILogFile::kDontTimeStamp);
-	
-	string strPattern = refcstrModsRootDirectory + "\\*.*";
-	WIN32_FIND_DATA FolderInformation;
-	HANDLE hFolderFile = ::FindFirstFile(strPattern.c_str(), &FolderInformation);
-	
-	if (hFolderFile != INVALID_HANDLE_VALUE)
-	{
-		tr1::regex modTagRegex("<Mod\\s+([^>]+)>", tr1::regex_constants::icase);
-		tr1::regex idRegex("id\\s*=\\s*[\"']([^\"']+)[\"']", tr1::regex_constants::icase);
-		tr1::regex verRegex("version\\s*=\\s*[\"']([^\"']+)[\"']", tr1::regex_constants::icase);
-		
-		do
-		{
-			string cFolderName = FolderInformation.cFileName;
-			if (cFolderName != "." && cFolderName != "..")
-			{
-				string strCurrentModFolder = refcstrModsRootDirectory + "\\" + cFolderName;
-				
-				if (FolderInformation.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-				{
-					string strModinfoPattern = strCurrentModFolder + "\\*.modinfo";
-					WIN32_FIND_DATA ModinfoFileInformation;
-					HANDLE hModInfoFile = ::FindFirstFile(strModinfoPattern.c_str(), &ModinfoFileInformation);
-					
-					if (hModInfoFile != INVALID_HANDLE_VALUE)
-					{
-						string strFilePath = strCurrentModFolder + "\\" + ModinfoFileInformation.cFileName;
-						ifstream file(strFilePath.c_str());
-						
-						string fileContent((istreambuf_iterator<char>(file)), istreambuf_iterator<char>());
-						
-						tr1::smatch modTagMatch;
-						
-						// Isolate the main opening <Mod> attribute string segment
-						if (tr1::regex_search(fileContent, modTagMatch, modTagRegex))
-						{
-							string modAttributes = modTagMatch[1].str();
-							
-							tr1::smatch idMatch;
-							tr1::smatch verMatch;
-							
-							// Scan strictly inside the isolated attribute block
-							if (tr1::regex_search(modAttributes, idMatch, idRegex) && tr1::regex_search(modAttributes, verMatch, verRegex))
-							{
-								string strModId = idMatch[1].str();
-								string strModVersion = verMatch[1].str();
-								
-								if (_stricmp(id.c_str(), strModId.c_str()) == 0 && _stricmp(version.c_str(), strModVersion.c_str()) == 0)
-								{
-									::FindClose(hModInfoFile);
-									::FindClose(hFolderFile);
-									return strCurrentModFolder;
-								}
-							}
-						}
-						::FindClose(hModInfoFile);
-					}
-				}
-			}
-		} while (::FindNextFile(hFolderFile, &FolderInformation) == TRUE);
-
-		::FindClose(hFolderFile);
-	}
-
-	pLog->Msg(CvString::format("Modinfo not found for %s (v %s). This folder will not copy!", modName.c_str(), version.c_str()));
-	return CvString();
 }

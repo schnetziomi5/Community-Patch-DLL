@@ -7,22 +7,15 @@
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
 #include "CvMinorCivAI.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvInternalGameCoreUtils.h"
-#include "CvEnumSerialization.h"
 #include "CvNotifications.h"
 #include "CvDiplomacyAI.h"
-#include "CvDllInterfaces.h"
 #include "SqliteLoggerRegistrations.h"
-#include "CvDllPlot.h"
 #include "cvStopWatch.h"
 #include "CvEconomicAI.h"
 #include "CvMilitaryAI.h"
 #include "CvBarbarians.h"
-
-// must be included after all other headers
-#include "LintFree.h"
 
 //======================================================================================================
 //					CvMinorCivQuest
@@ -5419,8 +5412,7 @@ void CvMinorCivAI::DoFirstContactWithMajor(PlayerTypes eMeetingPlayer, bool bSup
 			{
 				if (pLoopCity->plot()->isRevealed(eTeam))
 				{
-					CvInterfacePtr<ICvCity1> pDllLoopCity = GC.WrapCityPointer(pLoopCity);
-					GC.GetEngineUserInterface()->SetSpecificCityInfoDirty(pDllLoopCity.get(), CITY_UPDATE_TYPE_BANNER);
+					gUI->setSpecificCityInfoDirty(*pLoopCity, CITY_UPDATE_TYPE_BANNER);
 				}
 			}
 		}
@@ -5428,7 +5420,7 @@ void CvMinorCivAI::DoFirstContactWithMajor(PlayerTypes eMeetingPlayer, bool bSup
 		if (MOD_GLOBAL_CS_GIFTS && MOD_EVENTS_MINORS_GIFTS)
 		{
 			// Send an event with the details
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_MinorGift, GetPlayer()->GetID(), ePlayer, iGiftData, iFriendshipBoost, 0, bFirstMajorCiv, false, szTxtKeySuffix);
+			ScriptingEvents.MinorGift.Hook(GetPlayer()->GetID(), ePlayer, iGiftData, iFriendshipBoost, 0, bFirstMajorCiv, false, szTxtKeySuffix);
 		}
 
 		if (GET_PLAYER(ePlayer).GetPlayerTraits()->GetInfluenceMeetCS() != 0)
@@ -11078,17 +11070,7 @@ bool CvMinorCivAI::SetAllyInternal(PlayerTypes eNewAlly)
 	if (pCity)
 		pCity->updateStrengthValue();
 
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if (pkScriptSystem)
-	{
-		CvLuaArgsHandle args;
-		args->Push(m_pPlayer->GetID());
-		args->Push(eOldAlly);
-		args->Push(eNewAlly);
-
-		bool bResult = false;
-		LuaSupport::CallHook(pkScriptSystem, "SetAlly", args.get(), bResult);
-	}
+	ScriptingEvents.SetAlly.Hook(m_pPlayer->GetID(), eOldAlly, eNewAlly);
 
 	if (eNewAlly != NO_PLAYER)
 	{
@@ -11454,9 +11436,9 @@ void CvMinorCivAI::DoFriendshipChangeEffects(const PlayerTypes ePlayer, const in
 	if (MOD_EVENTS_MINORS)
 	{
 		if (bFriendsChange)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_MinorFriendsChanged, m_pPlayer->GetID(), ePlayer, bNowFriends, iOldFriendship, iNewFriendship);
+			ScriptingEvents.MinorFriendsChanged.Hook(m_pPlayer->GetID(), ePlayer, bNowFriends, iOldFriendship, iNewFriendship);
 		if (bAlliesChange)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_MinorAlliesChanged, m_pPlayer->GetID(), ePlayer, bNowAllies, iOldFriendship, iNewFriendship);
+			ScriptingEvents.MinorAlliesChanged.Hook(m_pPlayer->GetID(), ePlayer, bNowAllies, iOldFriendship, iNewFriendship);
 	}
 
 	//friends change is simple, it's non-exclusive
@@ -12324,7 +12306,7 @@ void CvMinorCivAI::DoChangeProtectionFromMajor(PlayerTypes eMajor, bool bProtect
 
 		if (MOD_EVENTS_MINORS_INTERACTION) 
 		{
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerProtected, eMajor, GetPlayer()->GetID());
+			ScriptingEvents.PlayerProtected.Hook(eMajor, GetPlayer()->GetID());
 		}
 	}
 	else
@@ -12344,7 +12326,7 @@ void CvMinorCivAI::DoChangeProtectionFromMajor(PlayerTypes eMajor, bool bProtect
 
 		if (MOD_EVENTS_MINORS_INTERACTION) 
 		{
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerRevoked, eMajor, GetPlayer()->GetID(), bPledgeNowBroken);
+			ScriptingEvents.PlayerRevoked.Hook(eMajor, GetPlayer()->GetID(), bPledgeNowBroken);
 		}
 	}
 
@@ -12441,7 +12423,7 @@ bool CvMinorCivAI::CanMajorProtect(PlayerTypes eMajor, bool bIgnoreMilitaryRequi
 	if (iLongestCooldown != -1)
 		return false;
 
-	if (MOD_EVENTS_MINORS_INTERACTION && GAMEEVENTINVOKE_TESTALL(GAMEEVENT_PlayerCanProtect, eMajor, GetPlayer()->GetID()) == GAMEEVENTRETURN_FALSE)
+	if (MOD_EVENTS_MINORS_INTERACTION && !ScriptingEvents.PlayerCanProtect.TestAll(eMajor, GetPlayer()->GetID()))
 		return false;
 
 	if (MOD_BALANCE_MINOR_PROTECTION_REQUIREMENTS)
@@ -12536,7 +12518,7 @@ bool CvMinorCivAI::CanMajorWithdrawProtection(PlayerTypes eMajor)
 
 	if (MOD_EVENTS_MINORS_INTERACTION) 
 	{
-		if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_PlayerCanRevoke, eMajor, GetPlayer()->GetID()) == GAMEEVENTRETURN_FALSE) {
+		if (!ScriptingEvents.PlayerCanRevoke.TestAll(eMajor, GetPlayer()->GetID())) {
 			return false;
 		}
 	}			
@@ -13516,7 +13498,7 @@ void CvMinorCivAI::DoUnitSpawnTurn()
 
 				// Send an event with the details
 				if (MOD_EVENTS_MINORS_GIFTS && pSpawnUnit != NULL)
-					GAMEEVENTINVOKE_HOOK(GAMEEVENT_MinorGiftUnit, GetPlayer()->GetID(), eMajor, pSpawnUnit->getUnitType());
+					ScriptingEvents.MinorGiftUnit.Hook(GetPlayer()->GetID(), eMajor, pSpawnUnit->getUnitType());
 			}
 		}
 	}
@@ -13739,7 +13721,7 @@ bool CvMinorCivAI::CanMajorBuyout(PlayerTypes eMajor)
 
 	if (MOD_EVENTS_MINORS_INTERACTION) 
 	{
-		if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_PlayerCanBuyOut, eMajor, GetPlayer()->GetID()) == GAMEEVENTRETURN_FALSE)
+		if (!ScriptingEvents.PlayerCanBuyOut.TestAll(eMajor, GetPlayer()->GetID()))
 			return false;
 	}
 	
@@ -13906,7 +13888,7 @@ void CvMinorCivAI::DoBuyout(PlayerTypes eMajor)
 	{
 		if (MOD_EVENTS_MINORS_INTERACTION) 
 		{
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerBoughtOut, eMajor, GetPlayer()->GetID());
+			ScriptingEvents.PlayerBoughtOut.Hook(eMajor, GetPlayer()->GetID());
 		}
 
 		if (MOD_ENABLE_ACHIEVEMENTS)
@@ -13917,7 +13899,7 @@ void CvMinorCivAI::DoBuyout(PlayerTypes eMajor)
 			//Nigerian Prince Achievement
 			MinorCivTypes eBornu =(MinorCivTypes) GC.getInfoTypeForString("MINOR_CIV_BORNU", /*bHideAssert*/ true);
 			MinorCivTypes  eSokoto =(MinorCivTypes) GC.getInfoTypeForString("MINOR_CIV_SOKOTO", /*bHideAssert*/ true);
-			bool bUsingXP2Scenario2 = gDLL->IsModActivated(CIV5_XP2_SCENARIO2_MODID);
+			bool bUsingXP2Scenario2 = gEngine->isScenarioActive(FiraxisScenario::EXPANSION_2_2);
 
 			if (kMajorPlayer.isHuman(ISHUMAN_ACHIEVEMENTS) && bUsingXP2Scenario2 && (GetPlayer()->GetMinorCivAI()->GetMinorCivType() == eBornu || GetPlayer()->GetMinorCivAI()->GetMinorCivType() == eSokoto))
 				gDLL->UnlockAchievement(ACHIEVEMENT_XP2_54);
@@ -14454,7 +14436,7 @@ bool CvMinorCivAI::CanMajorBullyGold(PlayerTypes ePlayer, int iSpecifiedBullyMet
 		return false;
 
 	if (MOD_EVENTS_MINORS_INTERACTION) {
-		if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_PlayerCanBullyGold, ePlayer, GetPlayer()->GetID()) == GAMEEVENTRETURN_FALSE) {
+		if (!ScriptingEvents.PlayerCanBullyGold.TestAll(ePlayer, GetPlayer()->GetID())) {
 			return false;
 		}
 	}
@@ -14528,7 +14510,7 @@ bool CvMinorCivAI::CanMajorBullyUnit(PlayerTypes ePlayer, int iSpecifiedBullyMet
 		return false;
 
 	if (MOD_EVENTS_MINORS_INTERACTION) {
-		if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_PlayerCanBullyUnit, ePlayer, GetPlayer()->GetID()) == GAMEEVENTRETURN_FALSE) {
+		if (!ScriptingEvents.PlayerCanBullyUnit.TestAll(ePlayer, GetPlayer()->GetID())) {
 			return false;
 		}
 	}
@@ -14689,7 +14671,7 @@ void CvMinorCivAI::DoMajorBullyGold(PlayerTypes eBully, int iGold)
 		DoBulliedByMajorReaction(eBully, iInfluenceChange);
 
 		if (MOD_EVENTS_MINORS_INTERACTION) {
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerBullied, eBully, GetPlayer()->GetID(), iGold, -1, -1, -1, YIELD_GOLD);
+			ScriptingEvents.PlayerBullied.Hook(eBully, GetPlayer()->GetID(), iGold, -1, -1, -1, YIELD_GOLD);
 		}
 
 		// additional instant yields from policies etc.
@@ -15009,7 +14991,7 @@ void CvMinorCivAI::DoMajorBullyUnit(PlayerTypes eBully, UnitTypes eUnitType)
 				DoBulliedByMajorReaction(eBully, iInfluenceChange);
 
 				if (MOD_EVENTS_MINORS_INTERACTION)
-					GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerBullied, eBully, GetPlayer()->GetID(), iGold, -1, -1, -1, YIELD_SCIENCE);
+					ScriptingEvents.PlayerBullied.Hook(eBully, GetPlayer()->GetID(), iGold, -1, -1, -1, YIELD_SCIENCE);
 			}
 		}
 		else
@@ -15032,7 +15014,7 @@ void CvMinorCivAI::DoMajorBullyUnit(PlayerTypes eBully, UnitTypes eUnitType)
 				DoBulliedByMajorReaction(eBully, /*-5000 in CP, -6000 in VP*/ GD_INT_GET(MINOR_FRIENDSHIP_DROP_BULLY_WORKER_SUCCESS));
 
 				if (MOD_EVENTS_MINORS_INTERACTION)
-					GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerBullied, eBully, GetPlayer()->GetID(), -1, eUnitType, pNewUnit->getX(), pNewUnit->getY(), -1);
+					ScriptingEvents.PlayerBullied.Hook(eBully, GetPlayer()->GetID(), -1, eUnitType, pNewUnit->getX(), pNewUnit->getY(), -1);
 			}
 			else
 			{
@@ -15318,7 +15300,7 @@ void CvMinorCivAI::DoElection()
 
 				if (MOD_EVENTS_ESPIONAGE) 
 				{
-					GAMEEVENTINVOKE_HOOK(GAMEEVENT_ElectionResultSuccess, (int)ePlayer, iSpyID, iValue, pCapital->getX(), pCapital->getY());
+					ScriptingEvents.ElectionResultSuccess.Hook((int)ePlayer, iSpyID, iValue, pCapital->getX(), pCapital->getY());
 				}
 
 				if (MOD_BALANCE_VP)
@@ -15406,7 +15388,7 @@ void CvMinorCivAI::DoElection()
 						}
 					}
 					ASSERT(iSpyID != -1, "Couldn't find a spy in any of the cities of the Minor Civ");
-					GAMEEVENTINVOKE_HOOK(GAMEEVENT_ElectionResultFailure, (int)ePlayer, iSpyID, iDiminishAmount, pCapital->getX(), pCapital->getY());
+					ScriptingEvents.ElectionResultFailure.Hook((int)ePlayer, iSpyID, iDiminishAmount, pCapital->getX(), pCapital->getY());
 				}
 			}
 		}
@@ -15473,7 +15455,7 @@ void CvMinorCivAI::DoUnitGiftFromMajor(PlayerTypes eFromPlayer, CvUnit*& pGiftUn
 	}
 
 	if (MOD_EVENTS_MINORS_INTERACTION)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerGifted, eFromPlayer, GetPlayer()->GetID(), -1, pGiftUnit->getUnitType(), -1, -1);
+		ScriptingEvents.PlayerGifted.Hook(eFromPlayer, GetPlayer()->GetID(), -1, pGiftUnit->getUnitType(), -1, -1);
 
 	// We can't keep Great Person units
 	if (pGiftUnit->IsGreatPerson())
@@ -15568,7 +15550,7 @@ void CvMinorCivAI::DoGoldGiftFromMajor(PlayerTypes ePlayer, int iGold)
 		DoTestActiveQuestsForPlayer(ePlayer, /*bTestComplete*/ true, /*bTestObsolete*/ false, MINOR_CIV_QUEST_GIVE_GOLD);
 
 		if (MOD_EVENTS_MINORS_INTERACTION)
-			GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerGifted, ePlayer, GetPlayer()->GetID(), iGold, -1, -1, -1);
+			ScriptingEvents.PlayerGifted.Hook(ePlayer, GetPlayer()->GetID(), iGold, -1, -1, -1);
 	}
 
 	GC.GetEngineUserInterface()->setDirty(GameData_DIRTY_BIT, true);
@@ -15670,7 +15652,7 @@ bool CvMinorCivAI::CanMajorGiftTileImprovement(PlayerTypes eMajor)
 
 	if (MOD_EVENTS_MINORS_INTERACTION)
 	{
-		if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_PlayerCanGiftImprovement, eMajor, GetPlayer()->GetID()) == GAMEEVENTRETURN_FALSE)
+		if (!ScriptingEvents.PlayerCanGiftImprovement.TestAll(eMajor, GetPlayer()->GetID()))
 			return false;
 	}
 	
@@ -15875,15 +15857,14 @@ void CvMinorCivAI::DoTileImprovementGiftFromMajor(PlayerTypes eMajor, int iPlotX
 	}
 
 	// VFX
-	CvInterfacePtr<ICvPlot1> pDllPlot(new CvDllPlot(pPlot));
-	gDLL->GameplayDoFX(pDllPlot.get());
+	gEvents->DoFX(pPlot->GetPlotIndex());
 
 	const int iCost = GetGiftTileImprovementCost(eMajor);
 	GET_PLAYER(eMajor).GetTreasury()->LogExpenditure(GetPlayer()->GetMinorCivAI()->GetNamesListAsString( CivsList(1,GetPlayer()->GetID()) ), iCost,5);
 	pPlayer->GetTreasury()->ChangeGold(-iCost);
 
 	if (MOD_EVENTS_MINORS_INTERACTION)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_PlayerGifted, eMajor, GetPlayer()->GetID(), -1, -1, iPlotX, iPlotY);
+		ScriptingEvents.PlayerGifted.Hook(eMajor, GetPlayer()->GetID(), -1, -1, iPlotX, iPlotY);
 }
 
 /// Now at war with eTeam

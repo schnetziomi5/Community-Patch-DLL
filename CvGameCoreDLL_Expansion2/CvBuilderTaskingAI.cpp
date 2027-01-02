@@ -6,7 +6,6 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvBuilderTaskingAI.h"
 #include "CvPlayer.h"
@@ -18,9 +17,6 @@
 #include "CvDiplomacyAI.h"
 #include "CvGameCoreEnumSerialization.h" //toString(const YieldTypes& v)
 #include "CvTypes.h"
-
-// include after all other headers
-#include "LintFree.h"
 
 /// Constructor
 CvBuilderTaskingAI::CvBuilderTaskingAI(void)
@@ -2792,7 +2788,7 @@ void CvBuilderTaskingAI::AddImprovingPlotsDirective(vector<OptionWithScore<Build
 			{
 				CvString strTemp;
 				strTemp.Format(
-					"%Weight,Improvement Blocked by Special Improvement,%s,%i,%i",
+					"Weight,Improvement Blocked by Special Improvement,%s,%i,%i",
 					GC.getImprovementInfo(pPlot->getImprovementType())->GetType(),
 					pPlot->getX(),
 					pPlot->getY()

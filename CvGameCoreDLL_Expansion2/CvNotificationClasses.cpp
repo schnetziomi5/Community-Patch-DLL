@@ -6,12 +6,7 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
-#include "CvGameCoreDLLUtil.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
-
-// must be included after all other headers
-#include "LintFree.h"
 
 /// Constructor
 CvNotificationEntry::CvNotificationEntry()
@@ -78,7 +73,7 @@ void CvNotificationXMLEntries::DeleteArray()
 /// Get a specific entry
 CvNotificationEntry* CvNotificationXMLEntries::GetEntry(int index)
 {
-	FAssert(index < static_cast<int>(m_paNotificationEntries.size()));
+	ASSERT(index < static_cast<int>(m_paNotificationEntries.size()));
 
 	if(index >= 0 && index < static_cast<int>(m_paNotificationEntries.size()))
 		return m_paNotificationEntries[index];

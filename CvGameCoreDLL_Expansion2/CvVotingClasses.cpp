@@ -7,8 +7,6 @@
 	------------------------------------------------------------------------------------------------------- */
 
 #include "CvGameCoreDLLPCH.h"
-#include "CvGameCoreDLLUtil.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvInfosSerializationHelper.h"
 #include "CvMinorCivAI.h"
@@ -17,8 +15,6 @@
 #include "CvTechAI.h"
 #include "cvStopWatch.h"
 #include "CvMilitaryAI.h"
-
-#include "LintFree.h"
 
 
 // ================================================================================
@@ -3157,7 +3153,7 @@ bool CvLeague::CanProposeEnact(ResolutionTypes eResolution, PlayerTypes ePropose
 
 	if (MOD_EVENTS_RESOLUTIONS)
 	{
-		if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_PlayerCanPropose, eProposer, eResolution, iChoice, true) == GAMEEVENTRETURN_FALSE)
+		if (!ScriptingEvents.PlayerCanPropose.TestAll(eProposer, eResolution, iChoice, true))
 			bValid = false;
 	}
 	
@@ -3205,7 +3201,7 @@ bool CvLeague::CanProposeRepeal(int iResolutionID, PlayerTypes eProposer, CvStri
 
 	if (MOD_EVENTS_RESOLUTIONS)
 	{
-		if (GAMEEVENTINVOKE_TESTALL(GAMEEVENT_PlayerCanPropose, eProposer, iResolutionID, iChoice, false) == GAMEEVENTRETURN_FALSE)
+		if (!ScriptingEvents.PlayerCanPropose.TestAll(eProposer, iResolutionID, iChoice, false))
 			bValid = false;
 	}
 	
@@ -4372,9 +4368,14 @@ int CvLeague::CalculateStartingVotesForMember(PlayerTypes ePlayer, bool bFakeUN,
 	}
 
 	// update cache
-	thisMember->m_startingVotesCacheTime = GC.getGame().getTurnSlice();
-	thisMember->m_startingVotesCached = iVotes + iTotalBaseVotes;
-	thisMember->m_startingVotesCachedIfUN = iVotes + iTotalBaseVotesIfUN;
+	// Only the game core's own update fills the cache. Screens (the World Congress and victory screens, tooltips) read at their own
+	// moments on each computer, and a value stored then would be the one the game uses in its next update.
+	if (Threading::isUpdateThread())
+	{
+		thisMember->m_startingVotesCacheTime = GC.getGame().getTurnSlice();
+		thisMember->m_startingVotesCached = iVotes + iTotalBaseVotes;
+		thisMember->m_startingVotesCachedIfUN = iVotes + iTotalBaseVotesIfUN;
+	}
 
 	// If pretending this is the UN (for diplo victory evaluation), return the vote total if we were in the UN "era"
 	if (bFakeUN)
@@ -8694,7 +8695,7 @@ void CvLeague::NotifyProposalResult(CvEnactProposal* pProposal)
 	}
 
 	if (MOD_EVENTS_RESOLUTIONS)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_ResolutionResult, pProposal->GetType(), pProposal->GetProposalPlayer(), iDecision, true, pProposal->IsPassed(GetVotesSpentThisSession()));
+		ScriptingEvents.ResolutionResult.Hook(pProposal->GetType(), pProposal->GetProposalPlayer(), iDecision, true, pProposal->IsPassed(GetVotesSpentThisSession()));
 
 	for (int iPlayerLoop = 0; iPlayerLoop < MAX_PLAYERS; iPlayerLoop++)
 	{
@@ -8733,7 +8734,7 @@ void CvLeague::NotifyProposalResult(CvRepealProposal* pProposal)
 	sMessage += "[NEWLINE]" + pProposal->GetRepealDecision()->GetVotesAsText(this);
 
 	if (MOD_EVENTS_RESOLUTIONS)
-		GAMEEVENTINVOKE_HOOK(GAMEEVENT_ResolutionResult, pProposal->GetType(), pProposal->GetProposalPlayer(), pProposal->GetProposerDecision()->GetDecision(), false, pProposal->IsPassed(iTotalSessionVotes));
+		ScriptingEvents.ResolutionResult.Hook(pProposal->GetType(), pProposal->GetProposalPlayer(), pProposal->GetProposerDecision()->GetDecision(), false, pProposal->IsPassed(iTotalSessionVotes));
 
 	for (int iPlayerLoop = 0; iPlayerLoop < MAX_PLAYERS; iPlayerLoop++)
 	{
@@ -9517,7 +9518,7 @@ void CvGameLeagues::DoPlayerTurn(CvPlayer& kPlayer)
 						
 						if (MOD_EVENTS_RESOLUTIONS)
 						{
-							if (GAMEEVENTINVOKE_TESTANY(GAMEEVENT_ResolutionProposing, kPlayer.GetID(), it->GetID()) == GAMEEVENTRETURN_TRUE)
+							if (ScriptingEvents.ResolutionProposing.TestAny(kPlayer.GetID(), it->GetID()))
 								bAllUsed = true;
 						}
 						
@@ -9568,7 +9569,7 @@ void CvGameLeagues::DoPlayerTurn(CvPlayer& kPlayer)
 								
 								if (MOD_EVENTS_RESOLUTIONS && it->GetRemainingVotesForMember(kPlayer.GetID()) > 0)
 								{
-									if (GAMEEVENTINVOKE_TESTANY(GAMEEVENT_ResolutionVoting, kPlayer.GetID(), it->GetID()) == GAMEEVENTRETURN_TRUE)
+									if (ScriptingEvents.ResolutionVoting.TestAny(kPlayer.GetID(), it->GetID()))
 										bAllUsed = true;
 								}
 						

@@ -10,12 +10,8 @@
 #include "../CustomMods.h"
 #include "../CvRandom.h"
 #include "../CvGameCoreUtils.h"
-#include "CvLuaSupport.h"
 #include "!CvLuaApiInstanceTemplates.h"
-#include "!VpScriptingSupport.h"
-
-// must be included after all other headers
-#include "LintFree.h"
+#include "!VPScriptingSupport.h"
 
 //==============================================================================
 // CvFractal
@@ -163,8 +159,8 @@ void CvFractal::fracInitHinted(int iNewXs, int iNewYs, int iGrain, CvRandom& ran
 
 void CvFractal::fracInitInternal(int iNewXs, int iNewYs, int iGrain, CvRandom& random, byte* pbyHints, int iHintsLength, int iFlags, CvFractal* pRifts, int iFracXExp, int iFracYExp)
 {
-	FAssert(iNewXs < FRACTAL_MAX_DIMS);
-	FAssert(iNewYs < FRACTAL_MAX_DIMS);
+	ASSERT(iNewXs < FRACTAL_MAX_DIMS);
+	ASSERT(iNewYs < FRACTAL_MAX_DIMS);
 
 	int iSmooth = 0;
 	int iScreen = 0;  // This screens out already marked spots in m_aaiFrac[][];
@@ -641,6 +637,10 @@ void CvFractal::ridgeBuilder(CvRandom& random, int iNumVoronoiSeeds, int iRidgeF
 	frac:GetHeight(x, y)
 	frac:GetHeight(percentage)
 	frac:BuildRidges(int iNumSeeds, flags, int iBlendRidge, int iBlendFract)
+
+	flags is a table whose FRAC_* keys are set (e.g. { FRAC_WRAP_X = true }). The gamecore takes no tables: it
+	registers CreateWithFlagBits, CreateRiftsWithFlagBits and BuildRidgesWithFlagBits, which take the flags as an
+	integer (the sum of the Fractal.FRAC_* bits), and GamecorePostAdapters.lua adds the adapters with the names above.
 	frac:Destroy()
 	Fractal.DestroyAll()
 
@@ -649,13 +649,13 @@ void CvFractal::ridgeBuilder(CvRandom& random, int iNumVoronoiSeeds, int iRidgeF
 
 	Fractals are owned by the DLL, not by Lua: there is no __gc. Scripts should call Destroy() when done;
 	references to a destroyed fractal raise "Object deleted!". Fractal.DestroyAll() frees whatever is left;
-	GamecorePostProcess.lua calls it, since fractals are only created during map generation.
+	CvMapGenerator calls it when the map script is done, since fractals are only created during map generation.
 */
 
 class CvLuaFractal : public CvLuaDynamicInstance<CvLuaFractal, CvFractal>
 {
 public:
-	static void Register(ScriptingApiCollection::Object& frac);
+	static void Register(IScriptApiTable& frac);
 
 	//! Frees every fractal that scripts did not destroy themselves.
 	static void DestroyAll();
@@ -677,55 +677,35 @@ namespace {
 }
 
 //------------------------------------------------------------------------------
-void CvLuaFractal::Register(ScriptingApiCollection::Object& frac)
+void CvLuaFractal::Register(IScriptApiTable& frac)
 {
-	// static
-	frac.registerFunction("Create", &lCreate);
-	frac.registerFunction("CreateRifts", &lCreateRifts);
-	frac.registerFunction("DestroyAll", &lDestroyAll);
+	// static (Create, CreateRifts and BuildRidges: adapters in GamecorePostAdapters.lua)
+	frac.addFunction("CreateWithFlagBits", &lCreate);
+	frac.addFunction("CreateRiftsWithFlagBits", &lCreateRifts);
+	frac.addFunction("DestroyAll", &lDestroyAll);
 	// instance
-	frac.registerFunction("GetHeight", &lGetHeight);
-	frac.registerFunction("BuildRidges", &lBuildRidges);
-	frac.registerFunction("Destroy", &lDestroy);
+	frac.addFunction("GetHeight", &lGetHeight);
+	frac.addFunction("BuildRidgesWithFlagBits", &lBuildRidges);
+	frac.addFunction("Destroy", &lDestroy);
+	// the flag bits
+	frac.addInteger("FRAC_WRAP_X", (int)CvFractal::FRAC_WRAP_X);
+	frac.addInteger("FRAC_WRAP_Y", (int)CvFractal::FRAC_WRAP_Y);
+	frac.addInteger("FRAC_PERCENT", (int)CvFractal::FRAC_PERCENT);
+	frac.addInteger("FRAC_POLAR", (int)CvFractal::FRAC_POLAR);
+	frac.addInteger("FRAC_CENTER_RIFT", (int)CvFractal::FRAC_CENTER_RIFT);
+	frac.addInteger("FRAC_INVERT_HEIGHTS", (int)CvFractal::FRAC_INVERT_HEIGHTS);
 }
 REGISTER_SCRIPTING_LIBRARY(Fractal, CvLuaFractal::RegisterType);
 
 //------------------------------------------------------------------------------
 // Utility Functions
 //------------------------------------------------------------------------------
-static bool HasFlag(lua_State* L, int idx, const char* flag)
-{
-	lua_getfield(L, idx, flag);
-	return !lua_isnil(L, -1);
-}
-//------------------------------------------------------------------------------
 static int GetFractalFlags(lua_State* L, int idx)
 {
-	int flags = 0;
-	luaL_checktype(L, idx, LUA_TTABLE);
-
-	const int top = lua_gettop(L);
-
-	if(HasFlag(L, idx, "FRAC_WRAP_X"))
-		flags |= CvFractal::FRAC_WRAP_X;
-
-	if(HasFlag(L, idx, "FRAC_WRAP_Y"))
-		flags |= CvFractal::FRAC_WRAP_Y;
-
-	if(HasFlag(L, idx, "FRAC_PERCENT"))
-		flags |= CvFractal::FRAC_PERCENT;
-
-	if(HasFlag(L, idx, "FRAC_POLAR"))
-		flags |= CvFractal::FRAC_POLAR;
-
-	if(HasFlag(L, idx, "FRAC_CENTER_RIFT"))
-		flags |= CvFractal::FRAC_CENTER_RIFT;
-
-	if(HasFlag(L, idx, "FRAC_INVERT_HEIGHTS"))
-		flags |= CvFractal::FRAC_INVERT_HEIGHTS;
-
-	lua_settop(L, top);
-
+	const int flags = luaL_checkint(L, idx);
+	const int allFlags = CvFractal::FRAC_WRAP_X | CvFractal::FRAC_WRAP_Y | CvFractal::FRAC_PERCENT | CvFractal::FRAC_POLAR | CvFractal::FRAC_CENTER_RIFT | CvFractal::FRAC_INVERT_HEIGHTS;
+	if (flags & ~allFlags)
+		luaL_error(L, "bad argument #%d (unknown fractal flag bits 0x%x)", idx, flags & ~allFlags);
 	return flags;
 }
 //------------------------------------------------------------------------------

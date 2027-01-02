@@ -8,9 +8,6 @@
 
 #include "CvGameCoreDLLPCH.h"
 #include "CvGameCoreUtils.h"
-#include "ICvDLLUserInterface.h"
-
-#include "LintFree.h"
 
 //=====================================
 // CvTreasury
@@ -593,7 +590,7 @@ int CvTreasury::CalculateTotalCosts()
 	const int iUnitCost = CalculateUnitCost();
 
 	// The AI reads the stored cost when it picks units to build, so the UI must not change it
-	if (CvGame::IsGameCoreUpdate())
+	if (Threading::isUpdateThread())
 		m_iExpensePerTurnUnitMaintenance = iUnitCost;
 
 	int iTotalCosts = iUnitCost;

@@ -17,15 +17,12 @@
 #include "CvGameCoreDLLPCH.h"
 #include "CvGameCoreUtils.h"
 #include "CvAStar.h"
-#include "ICvDLLUserInterface.h"
 #include "CvMinorCivAI.h"
 #include "CvDiplomacyAI.h"
 #include "CvEconomicAI.h"
-#include "CvDllInterfaces.h"
 #include "cvStopWatch.h"
 #include "CvUnitMovement.h"
 #include <numeric>
-#include "LintFree.h"
 
 #define PATH_BASE_COST											(120)	//base cost per movement point expended
 #define PATH_ATTACK_WEIGHT										(200)	//per percent penalty on attack
@@ -145,10 +142,10 @@ void CvAStar::DeInit()
 			for(int iJ = 0; iJ < m_iRows; iJ++)
 				m_ppaaNodes[iI][iJ].~CvAStarNode();
 
-			FFREEALIGNED(m_ppaaNodes[iI]);
+			FREEALIGNED(m_ppaaNodes[iI]);
 		}
 
-		FFREEALIGNED(m_ppaaNodes);
+		FREEALIGNED(m_ppaaNodes);
 		m_ppaaNodes=0;
 	}
 
@@ -185,10 +182,10 @@ void CvAStar::Initialize(int iColumns, int iRows, bool bWrapX, bool bWrapY)
 
 	m_iBasicPlotCost = 1;
 
-	m_ppaaNodes = reinterpret_cast<CvAStarNode**>(FMALLOCALIGNED(sizeof(CvAStarNode*)*m_iColumns, 64, c_eCiv5GameplayDLL, 0));
+	m_ppaaNodes = reinterpret_cast<CvAStarNode**>(MALLOCALIGNED(sizeof(CvAStarNode*)*m_iColumns, 64));
 	for(int iI = 0; iI < m_iColumns; iI++)
 	{
-		m_ppaaNodes[iI] = reinterpret_cast<CvAStarNode*>(FMALLOCALIGNED(sizeof(CvAStarNode)*m_iRows, 64, c_eCiv5GameplayDLL, 0));
+		m_ppaaNodes[iI] = reinterpret_cast<CvAStarNode*>(MALLOCALIGNED(sizeof(CvAStarNode)*m_iRows, 64));
 		for(int iJ = 0; iJ < m_iRows; iJ++)
 		{
 			new(&m_ppaaNodes[iI][iJ]) CvAStarNode();
@@ -3317,16 +3314,12 @@ bool CvStepFinder::Configure(const SPathFinderUserData& config)
 SPath CvPathFinder::GetPath(int iXstart, int iYstart, int iXdest, int iYdest, const SPathFinderUserData& data, TurnCountMode eMode)
 {
 	//make sure we don't call this from dll and lua at the same time
-	bool bHadLock = gDLL->HasGameCoreLock();
-	if(!bHadLock)
-		gDLL->GetGameCoreLock();
+	Threading::ExclusiveReadScope kLock;
 
 	SPath result;
 	if (Configure(data) && CvAStar::FindPathWithCurrentConfiguration(iXstart, iYstart, iXdest, iYdest))
 		result = CvAStar::GetCurrentPath(eMode);
 
-	if(!bHadLock)
-		gDLL->ReleaseGameCoreLock();
 	return result;
 }
 
@@ -3398,14 +3391,10 @@ int CvPathFinder::GetPathLengthInTurns(const CvPlot * pStartPlot, const CvPlot *
 ReachablePlots CvPathFinder::GetPlotsInReach(int iXstart, int iYstart, const SPathFinderUserData& data, bool bCreateIndex)
 {
 	//make sure we don't call this from dll and lua at the same time
-	bool bHadLock = gDLL->HasGameCoreLock();
-	if(!bHadLock)
-		gDLL->GetGameCoreLock();
+	Threading::ExclusiveReadScope kLock;
 
 	if (!Configure(data))
 	{
-		if(!bHadLock)
-			gDLL->ReleaseGameCoreLock();
 		return ReachablePlots();
 	}
 
@@ -3437,9 +3426,6 @@ ReachablePlots CvPathFinder::GetPlotsInReach(int iXstart, int iYstart, const SPa
 		}
 	}
 
-	if(!bHadLock)
-		gDLL->ReleaseGameCoreLock();
-
 	if (bCreateIndex)
 		plots.createIndex();
 	return plots;
@@ -3456,16 +3442,12 @@ ReachablePlots CvPathFinder::GetPlotsInReach(const CvPlot * pStartPlot, const SP
 map<int,SPath> CvPathFinder::GetMultiplePaths(const CvPlot* pStartPlot, vector<CvPlot*> vDestPlots, const SPathFinderUserData& data)
 {
 	//make sure we don't call this from dll and lua at the same time
-	bool bHadLock = gDLL->HasGameCoreLock();
-	if(!bHadLock)
-		gDLL->GetGameCoreLock();
+	Threading::ExclusiveReadScope kLock;
 
 	map<int,SPath> result;
 
 	if (!Configure(data) || !pStartPlot)
 	{
-		if(!bHadLock)
-			gDLL->ReleaseGameCoreLock();
 		return result;
 	}
 
@@ -3526,8 +3508,6 @@ map<int,SPath> CvPathFinder::GetMultiplePaths(const CvPlot* pStartPlot, vector<C
 		}
 	}
 
-	if(!bHadLock)
-		gDLL->ReleaseGameCoreLock();
 	return result;
 }
 
@@ -4067,15 +4047,13 @@ void CvStepFinder::DeInit()
 // Only UpdateTradePathCache uses this entry point. Other callers may have different flags or destinations.
 map<int, SPath> CvStepFinder::GetTradePaths(const CvPlot* origin, const vector<CvPlot*>& destinations, const SPathFinderUserData& data)
 {
-	if (!CvGame::IsGameCoreUpdate() || !origin || data.iFlags || data.ePlayer == NO_PLAYER ||
+	if (!Threading::isUpdateThread() || !origin || data.iFlags || data.ePlayer == NO_PLAYER ||
 		data.iMaxTurns != INT_MAX || data.iMinMovesLeft != 0 ||
 		(data.ePath != PT_TRADE_LAND && data.ePath != PT_TRADE_WATER) ||
 		!origin->isRevealed(GET_PLAYER(data.ePlayer).getTeam()))
 		return GetMultiplePaths(origin, destinations, data);
 
-	const bool hadLock = gDLL->HasGameCoreLock();
-	if (!hadLock)
-		gDLL->GetGameCoreLock();
+	Threading::ExclusiveReadScope kLock;
 
 	CvMap& world = GC.getMap();
 	CvPlayer& player = GET_PLAYER(data.ePlayer);
@@ -4116,8 +4094,6 @@ map<int, SPath> CvStepFinder::GetTradePaths(const CvPlot* origin, const vector<C
 					"Trade search changed its route or cost");
 			}
 #endif
-			if (!hadLock)
-				gDLL->ReleaseGameCoreLock();
 			return result;
 		}
 		m_tradeSearchBytes -= search.bytes();
@@ -4147,11 +4123,7 @@ map<int, SPath> CvStepFinder::GetTradePaths(const CvPlot* origin, const vector<C
 				}
 			}
 			if (minimum > budget - m_tradeSearchBytes)
-			{
-				if (!hadLock)
-					gDLL->ReleaseGameCoreLock();
 				return result;
-			}
 		}
 
 		vector<int> plots;
@@ -4191,8 +4163,6 @@ map<int, SPath> CvStepFinder::GetTradePaths(const CvPlot* origin, const vector<C
 		else
 			m_tradeSearches.erase(key);
 	}
-	if (!hadLock)
-		gDLL->ReleaseGameCoreLock();
 	return result;
 }
 
@@ -4417,7 +4387,7 @@ FDataStream& operator>>(FDataStream& kStream, CvPathNodeArray& writeTo)
 {
 	writeTo.clear();
 
-	size_t count = 0;
+	uint count = 0;
 	CvPathNode current;
 
 	kStream >> count;
@@ -4433,7 +4403,7 @@ FDataStream& operator>>(FDataStream& kStream, CvPathNodeArray& writeTo)
 //cannot use templated serialziation because this is a derived class
 FDataStream& operator<<(FDataStream& kStream, const CvPathNodeArray& readFrom)
 {
-	kStream << readFrom.size();
+	kStream << static_cast<uint>(readFrom.size());
 	for (size_t i = 0; i < readFrom.size(); i++)
 		kStream << readFrom.at(i);
 

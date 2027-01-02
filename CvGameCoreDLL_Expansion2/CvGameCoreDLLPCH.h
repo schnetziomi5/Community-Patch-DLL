@@ -16,6 +16,9 @@
 #ifndef CVGAMECOREDLLPCH_H
 #define CVGAMECOREDLLPCH_H
 
+// First: it configures the runtime (_SECURE_SCL), which must precede every runtime header
+#include "Interface/VPRuntime.h"
+
 #include <assert.h>
 
 /// Displays a platform specific assertion related dialogue.
@@ -32,29 +35,17 @@
 #endif // NDEBUG
 
 #if defined(__clang__)
-#define CLOSED_ENUM __attribute__((enum_extensibility(closed)))
-#define OPEN_ENUM __attribute__((enum_extensibility(open)))
-#define FLAG_ENUM __attribute__((flag_enum))
 #define BUILTIN_UNREACHABLE() __builtin_unreachable()
 #define BUILTIN_TRAP() __builtin_trap()
 #define BUILTIN_ASSUME(expr) __builtin_assume(expr)
 #elif defined(_MSC_VER)
 #include <intrin.h>
-#define CLOSED_ENUM
-#define OPEN_ENUM
-#define FLAG_ENUM
 #define BUILTIN_UNREACHABLE() __assume(0)
 #define BUILTIN_TRAP() do { __ud2(); __assume(0); } while(0)
 #define BUILTIN_ASSUME(expr) __assume(expr)
 #else
 #error Unrecognized compiler
 #endif // defined(__clang__)
-
-#if __cplusplus >= 201103L
-#define ENUM_META_VALUE [[maybe_unused]]
-#else
-#define ENUM_META_VALUE
-#endif // __cplusplus >= 201103L
 
 #if __cplusplus >= 201703L
 #define NODISCARD [[nodiscard]]
@@ -78,9 +69,9 @@
 
 
 /// Similar to `ASSERT`, calling PRECONDITION with an expression that is `false` will cause the game to crash.
-// Depending on the project settings (see `CVASSERT_ENABLE` in CvAssert.h) a message dialog may be shown in both debug and release configurations.
+// Depending on the project settings (see `CVASSERT_ENABLE` in Utils/CvAssert_GameCore.h) a message dialog may be shown in both debug and release configurations.
 
-#define PRECONDITION(expr, ...) if (!(expr)) {CvPreconditionFailedFormat(#expr, __FILE__, __LINE__, __VA_ARGS__);}
+#define PRECONDITION(expr, ...) if (!(expr)) {CvPreconditionFailedFormat(#expr, __FILE__, __LINE__, ##__VA_ARGS__);}
 /// Indicates that some location is unreachable.
 ///
 /// Reaching this location during execution will result in the program trapping.
@@ -106,28 +97,13 @@
 #define UNREACHABLE_UNCHECKED() UNREACHABLE PRECONDITION(false, "UNREACHABLE_UNCHECKED")
 #endif // STRONG_ASSUMPTIONS
 
-// Take off iterator security checks
-#if (defined(_MSC_VER) && (_MSC_VER >= 1300))
-#  if !defined(_SECURE_SCL)
-#    define _SECURE_SCL 0
-#  endif
-#  if !defined(_HAS_ITERATOR_DEBUGGING)
-#    define _HAS_ITERATOR_DEBUGGING 0
-#  endif
-
-// Safety check. If _SECURE_SCL is off, and _HAS_ITERATOR_DEBUGGING is on, you will crash.
-#  if (_SECURE_SCL == 0) && (_HAS_ITERATOR_DEBUGGING == 1 )
-#    error "_SECURE_SCL == 0 and _HAS_ITERATOR_DEBUGGING == 1. This combination settings can cause crashes."
-#  endif
-#endif
-
 // Silences warnings about an unused variable.
 #define UNUSED_VARIABLE(x) ((void)(x))
 
 // Similar to UNUSED_VARIABLE, but implies that the variable IS used in debug builds.
 #define DEBUG_VARIABLE(x) UNUSED_VARIABLE(x)
 
-#include "CvGameCoreDLLUtil_Win32Headers.h"
+#include "Interface/VPWindows.h"
 #include <MMSystem.h>
 
 #include <algorithm>
@@ -138,7 +114,9 @@
 #include <assert.h>
 #include <map>
 #define _SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS
+#ifndef VP_NEWER_STD_LIBRARY
 #include <hash_map>
+#endif
 #include <limits>
 #include <unordered_set>
 
@@ -175,25 +153,37 @@ typedef wchar_t          wchar;
 #define NULL nullptr
 #endif // __cplusplus >= 201103L
 
-#include <FireWorks/FDefNew.h>
-#include <FireWorks/FFireTypes.h>
-#include <FireWorks/FAssert.h>
-#include <FireWorks/FILogFile.h>
-#include <FireWorks/FDataStream.h>
+#include "Interface/VPLogging.h"
+#include "Interface/VPStream.h"
+#include "Interface/MigrationWorkarounds.h"
 
 #include "TContainer.h"
 #include "CustomMods.h"
 #include "HHMods.h"
 
-#include "CvGameDatabase.h"
-#include "CvGameCoreDLLUtil.h"
+// Standard headers that came with the legacy CvGameDatabase.h, which the gamecore relies on
+#include <fstream>
+#include <list>
+#include <string>
+#include <unordered_map>
+#ifndef VP_NEWER_STD_LIBRARY
+#include <hash_map>
+#endif
+// What the legacy CvGameCoreDLLUtil.h provided
+#include <limits>
+#include "!VPConstants.h"
+#include "!VPEnums.h"
+#include "Utils/CvAssert_GameCore.h"
+#include "Utils/CvString_GameCore.h"
 #include "CvDefines.h"
 #include "CvGameCoreEnums.h"
+#include "Utils/VPEnumSerialization.h"
 #include "CvGameCoreStructs.h"
-#include "ICvDLLUtility.h"
-#include "ICvDLLUserInterface.h"
-#include "ICvDLLScriptSystem.h"
-#include "Lua/CvLuaSupport.h"
+#include "Interface/!LegacyCallShims.h"
+#include "Interface/VPInterfaceGlobals.h"
+#include "!VPThreading.h"
+#include "Interface/VPObjectHandles.h"
+#include "Interface/VPScriptingEvents.h"
 
 #include "CvPlayerAI.h"
 #include "CvTreasury.h"
@@ -248,7 +238,5 @@ typedef wchar_t          wchar;
 #include "CvAchievementInfo.h"
 #include "CvCorporationClasses.h"
 #include "CvContractClasses.h"
-
-using namespace fastdelegate;
 
 #endif	// CVGAMECOREDLLPCH_H

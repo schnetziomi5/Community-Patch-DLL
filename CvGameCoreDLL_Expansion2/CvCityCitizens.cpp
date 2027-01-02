@@ -7,20 +7,15 @@ All rights reserved.
 ------------------------------------------------------------------------------------------------------- */
 
 #include "CvGameCoreDLLPCH.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvCitySpecializationAI.h"
 #include "CvEconomicAI.h"
 #include "CvGrandStrategyAI.h"
-#include "CvDllInterfaces.h"
 #include "CvInfosSerializationHelper.h"
 #include "cvStopWatch.h"
 #include "CvMilitaryAI.h"
 #include "CvTypes.h"
 #include "CvEnumMapSerialization.h"
-
-// must be included after all other headers
-#include "LintFree.h"
 
 // global state ... it's a hack
 SPrecomputedExpensiveNumbers gCachedNumbers;
@@ -2968,7 +2963,7 @@ void CvCityCitizens::DoSpecialists()
 			ChangeSpecialistGreatPersonProgressTimes100(eSpecialist, iGPPChange);
 
 			if (MOD_EVENTS_CITY)
-				GAMEEVENTINVOKE_HOOK(GAMEEVENT_CityPrepared, GetCity()->getOwner(), GetCity(), eSpecialist, iGPPChange, iGPThreshold);
+				ScriptingEvents.CityPrepared.Hook(GetCity()->getOwner(), GetCity(), eSpecialist, iGPPChange, iGPThreshold);
 
 			// Enough to spawn a GP?
 			if (GetSpecialistGreatPersonProgress(eSpecialist) >= iGPThreshold)
@@ -3082,7 +3077,7 @@ void CvCityCitizens::DoAddSpecialistToBuilding(BuildingTypes eBuilding, bool bFo
 			GetCity()->UpdateAllNonPlotYields(updateMode==CvCity::YIELD_UPDATE_GLOBAL);
 		}
 
-		ICvUserInterface2* pkIFace = GC.GetEngineUserInterface();
+		LegacyUserInterfaceShim* pkIFace = GC.GetEngineUserInterface();
 		pkIFace->setDirty(GameData_DIRTY_BIT, true);
 		pkIFace->setDirty(CityInfo_DIRTY_BIT, true);
 		//pkIFace->setDirty(InfoPane_DIRTY_BIT, true );
@@ -3090,9 +3085,8 @@ void CvCityCitizens::DoAddSpecialistToBuilding(BuildingTypes eBuilding, bool bFo
 		pkIFace->setDirty(ColoredPlots_DIRTY_BIT, true);
 
 		CvCity* pkCity = GetCity();
-		CvInterfacePtr<ICvCity1> pCity = GC.WrapCityPointer(pkCity);
 
-		pkIFace->SetSpecificCityInfoDirty(pCity.get(), CITY_UPDATE_TYPE_SPECIALISTS);
+		gUI->setSpecificCityInfoDirty(*pkCity, CITY_UPDATE_TYPE_SPECIALISTS);
 	}
 }
 
@@ -3152,9 +3146,8 @@ void CvCityCitizens::DoRemoveSpecialistFromBuilding(BuildingTypes eBuilding, boo
 		GC.GetEngineUserInterface()->setDirty(CityScreen_DIRTY_BIT, true);
 		GC.GetEngineUserInterface()->setDirty(ColoredPlots_DIRTY_BIT, true);
 
-		CvInterfacePtr<ICvCity1> pCity = GC.WrapCityPointer(GetCity());
 
-		GC.GetEngineUserInterface()->SetSpecificCityInfoDirty(pCity.get(), CITY_UPDATE_TYPE_SPECIALISTS);
+		gUI->setSpecificCityInfoDirty(*GetCity(), CITY_UPDATE_TYPE_SPECIALISTS);
 	}
 }
 
@@ -3192,8 +3185,7 @@ void CvCityCitizens::DoRemoveAllSpecialistsFromBuilding(BuildingTypes eBuilding,
 		GC.GetEngineUserInterface()->setDirty(CityScreen_DIRTY_BIT, true);
 		GC.GetEngineUserInterface()->setDirty(ColoredPlots_DIRTY_BIT, true);
 
-		CvInterfacePtr<ICvCity1> pCity = GC.WrapCityPointer(GetCity());
-		GC.GetEngineUserInterface()->SetSpecificCityInfoDirty(pCity.get(), CITY_UPDATE_TYPE_SPECIALISTS);
+		gUI->setSpecificCityInfoDirty(*GetCity(), CITY_UPDATE_TYPE_SPECIALISTS);
 	}
 
 	//we removed the last specialist, this may have religious effects

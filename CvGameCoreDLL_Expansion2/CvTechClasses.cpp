@@ -6,18 +6,14 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
-#include "CvGameCoreDLLUtil.h"
 #include "CvTechAI.h"
 #include "CvFlavorManager.h"
-#include "ICvDLLUserInterface.h"
 #include "CvGameCoreUtils.h"
 #include "CvCitySpecializationAI.h"
 #include "CvGrandStrategyAI.h"
 #include "CvInfosSerializationHelper.h"
 #include "CvEnumMapSerialization.h"
 #include "CvSpanSerialization.h"
-
-#include "LintFree.h"
 
 /// Constructor
 CvTechEntry::CvTechEntry(void):
@@ -1380,24 +1376,9 @@ bool CvPlayerTechs::CanEverResearch(TechTypes eTech) const
 			return false;
 		}
 	}
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
+	if (!ScriptingEvents.PlayerCanEverResearch.TestAll(m_pPlayer->GetID(), eTech))
 	{
-		CvLuaArgsHandle args;
-		args->Push(m_pPlayer->GetID());
-		args->Push(eTech);
-
-		// Attempt to execute the game events.
-		// Will return false if there are no registered listeners.
-		bool bResult = false;
-		if(LuaSupport::CallTestAll(pkScriptSystem, "PlayerCanEverResearch", args.get(), bResult))
-		{
-			// Check the result.
-			if(!bResult)
-			{
-				return false;
-			}
-		}
+		return false;
 	}
 
 
@@ -1477,24 +1458,9 @@ bool CvPlayerTechs::CanResearch(TechTypes eTech, bool bTrade) const
 		return false;
 	}
 
-	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-	if(pkScriptSystem)
+	if (!ScriptingEvents.PlayerCanResearch.TestAll(m_pPlayer->GetID(), eTech))
 	{
-		CvLuaArgsHandle args;
-		args->Push(m_pPlayer->GetID());
-		args->Push(eTech);
-
-		// Attempt to execute the game events.
-		// Will return false if there are no registered listeners.
-		bool bResult = false;
-		if(LuaSupport::CallTestAll(pkScriptSystem, "PlayerCanResearch", args.get(), bResult))
-		{
-			// Check the result.
-			if(!bResult)
-			{
-				return false;
-			}
-		}
+		return false;
 	}
 
 	return true;
@@ -2268,11 +2234,11 @@ void CvTeamTechs::Write(FDataStream& kStream) const
 		for(int i = 0; i < iNumTechs; ++i)
 			CvInfosSerializationHelper::WriteHashed(kStream, m_pTechs->GetEntry(i));
 
-		kStream << ArrayWrapper<bool>(iNumTechs, m_pabHasTech);
-		kStream << ArrayWrapper<bool>(iNumTechs, m_pabNoTradeTech);
-		kStream << ArrayWrapper<int>(iNumTechs, m_paiResearchProgressTimes100);
-		kStream << ArrayWrapper<int>(iNumTechs, m_paiEurekaCounter);
-		kStream << ArrayWrapper<int>(iNumTechs, m_paiTechCount);
+		kStream << VPArrayWrapper<bool>(iNumTechs, m_pabHasTech);
+		kStream << VPArrayWrapper<bool>(iNumTechs, m_pabNoTradeTech);
+		kStream << VPArrayWrapper<int>(iNumTechs, m_paiResearchProgressTimes100);
+		kStream << VPArrayWrapper<int>(iNumTechs, m_paiEurekaCounter);
+		kStream << VPArrayWrapper<int>(iNumTechs, m_paiTechCount);
 	}
 	else
 	{
@@ -2304,19 +2270,7 @@ void CvTeamTechs::SetHasTech(TechTypes eIndex, bool bNewValue)
 		if(bNewValue)
 			SetLastTechAcquired(eIndex);
 
-		ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
-		if(pkScriptSystem)
-		{
-			CvLuaArgsHandle args;
-			args->Push(m_pTeam->GetID());
-			args->Push(eIndex);
-			args->Push(bNewValue);
-
-			// Attempt to execute the game events.
-			// Will return false if there are no registered listeners.
-			bool bResult = false;
-			LuaSupport::CallHook(pkScriptSystem, "TeamSetHasTech", args.get(), bResult);
-		}
+		ScriptingEvents.TeamSetHasTech.Hook(m_pTeam->GetID(), eIndex, bNewValue);
 	}
 }
 

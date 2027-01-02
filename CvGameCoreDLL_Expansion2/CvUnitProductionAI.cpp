@@ -6,7 +6,6 @@
 	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 #include "CvGameCoreDLLPCH.h"
-#include "CvGameCoreDLLUtil.h"
 #include "CvUnitProductionAI.h"
 #include "CvGameCoreUtils.h"
 #include "CvInfosSerializationHelper.h"
@@ -14,8 +13,6 @@
 #include "CvEconomicAI.h"
 #include "CvDiplomacyAI.h"
 #include "CvGrandStrategyAI.h"
-// include this after all other headers
-#include "LintFree.h"
 
 
 /// Constructor

@@ -13,9 +13,9 @@
 #define CIV5_GAME_H
 
 #include "CvRandom.h"
-#include "FTimer.h"
+#include "CvTimer.h"
 #include "CvPreGame.h"
-#include <CvLocalization.h>
+#include "Interface/VPLocalization.h"
 #include "CvDistanceMap.h"
 #include "CvDealClasses.h"
 #include "CvEnumMap.h"
@@ -67,7 +67,6 @@ public:
 	void DoGameStarted();
 
 	void update();
-	static bool IsGameCoreUpdate();
 	void updateScore(bool bForce = false);
 
 	int GetMapScoreMod() const;
@@ -597,8 +596,6 @@ public:
 	static void Serialize(Game& game, Visitor& visitor);
 	void Read(FDataStream& kStream);
 	void Write(FDataStream& kStream) const;
-	void readSaveGameDB(FDataStream& kStream);
-	void writeSaveGameDB(FDataStream& kStream) const;
 	void ReadSupportingClassData(FDataStream& kStream);
 	void WriteSupportingClassData(FDataStream& kStream) const;
 
@@ -723,7 +720,6 @@ public:
 
 	CombatPredictionTypes GetCombatPrediction(const CvUnit* pAttackingUnit, const CvUnit* pDefendingUnit);
 
-	void NetMessageStaticsReset();
 	void SetLastTurnAICivsProcessed();
 
 	void TriggerArchaeologySiteCreation(bool bCheckInitialized);
@@ -800,17 +796,6 @@ public:
 
 	void NewCapitalFounded(int iFoundValue);
 	int GetCityQualityReference() const;
-	
-	// Modpack
-	bool DeleteMPMP();
-	bool CreateMPMP();
-	bool WriteMPMP(const char* szFileName, const char* szDataBase, bool bInitialize);
-	bool CopyModDataToMPMP(const char* szModName, const char* szId, const char* szVersion);
-	int DeleteDirectory(const string& refcstrRootDirectory, bool bDeleteSubdirectories);
-	int OverrideGamePlayFiles(const string& refcstrRootDirectory);
-	int CopyModFiles(const string& strModDirectory, const string& strDLCDirectory, const string& strRootModSource);
-	bool AddUIAddinToMPMP(const char* szUIFileName, const char* szAddinFileName);
-	CvString GetModFromIdAndVersion(const string& refcstrRootDirectory,const string& modName, const string& id, const string& version);
 
 protected:
 
@@ -889,7 +874,7 @@ protected:
 	bool m_bTutorialEverAttacked;
 	bool m_bEverRightClickMoved;
 	bool m_bCombatWarned;
-	std::tr1::unordered_set<size_t> m_AdvisorMessagesViewed;
+	std::tr1::unordered_set<uint32> m_AdvisorMessagesViewed; // saved, so the hash size is fixed
 	// slewis - tutorial values
 
 	HandicapTypes m_eHandicap;
@@ -952,8 +937,8 @@ protected:
 
 	Database::Results* m_pDiploResponseQuery;
 
-	std::vector<size_t> m_aszDestroyedCities;
-	std::vector<size_t> m_aszGreatPeopleBorn;
+	std::vector<uint32> m_aszDestroyedCities; // saved name hashes
+	std::vector<uint32> m_aszGreatPeopleBorn; // saved name hashes
 
 	CvRandom m_mapRand;
 	CvRandom m_jonRand;
@@ -988,11 +973,11 @@ protected:
 
 	// CACHE: cache frequently used values
 
-	FTimer  m_endTurnTimer;
+	CvTimer m_endTurnTimer;
 	int     m_endTurnTimerSemaphore;
 	int     m_lastTurnAICivsProcessed;
-	FTimer  m_curTurnTimer;
-	FTimer  m_timeSinceGameTurnStart;		//time since game turn started for human players
+	CvTimer m_curTurnTimer;
+	CvTimer m_timeSinceGameTurnStart;		//time since game turn started for human players
 	float	m_fCurrentTurnTimerPauseDelta;	//
 	bool    m_sentAutoMoves;
 	bool	m_processPlayerAutoMoves;

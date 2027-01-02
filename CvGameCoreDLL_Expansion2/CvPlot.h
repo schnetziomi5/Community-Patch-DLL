@@ -10,7 +10,7 @@
 #ifndef CIV5_PLOT_H
 #define CIV5_PLOT_H
 
-#include "LinkedList.h"
+#include "Utils/LinkedList_GameCore.h"
 
 #ifdef _MSC_VER
 #pragma warning ( push )
@@ -26,12 +26,14 @@
 #include "CvCity.h"
 #include "CvGlobals.h"
 #include "CvGame.h"
-#include "CvEnums.h"
+#include "!VPEnums.h"
 #include "CvSerialize.h"
+#include "VPSyncArchive.h"
 #include "CvHomelandAI.h"
 #include "CvBitfield.h"
 
 #include "Lua/!CvScriptingUID.h"
+#include "Interface/VPObjectImplementations.h"
 
 #pragma warning( disable: 4251 )		// needs to have dll-interface to be used by clients of class
 
@@ -43,6 +45,9 @@ class CvRoute;
 
 typedef bool (*ConstPlotUnitFunc)(const CvUnit* pUnit, int iData1, int iData2);
 typedef bool (*PlotUnitFunc)(CvUnit* pUnit, int iData1, int iData2);
+
+// Edit this if you would like to use more than one kind of INVISIBLE_TYPE
+// #define MOD_GLOBAL_EXTRA_INVISIBLE_TYPE
 
 // please don't change this
 #if defined(MOD_GLOBAL_EXTRA_INVISIBLE_TYPE)
@@ -100,6 +105,10 @@ public:
 	CvPlot();
 	~CvPlot();
 	static const char* getTypeName() { return "Plot"; }
+	//! The object as the engine sees it.
+	IPlot* getInterface() const { return &m_interface; }
+	//! For the calls to the engine: gEvents->...(*pPlot, ...)
+	operator IPlot&() const { return m_interface; }
 
 	void init(int iX, int iY);
 	void uninit();
@@ -766,10 +775,9 @@ public:
 	char GetContinentType() const;
 	void SetContinentType(const char cContinent);
 
-	const CvSyncArchive<CvPlot>& getSyncArchive() const;
-	CvSyncArchive<CvPlot>& getSyncArchive();
-	std::string debugDump(const FAutoVariableBase&) const;
-	std::string stackTraceRemark(const FAutoVariableBase&) const;
+	VPSyncArchive& getSyncArchive() { return m_syncArchive; }
+	// Describes the object for the desync log, with details that may matter for that member (may be empty)
+	std::string debugDump(const std::string& varName) const;
 
 	// Validate the contents of the plot.  This will attempt to clean up inconsistencies
 	int Validate(CvMap& kParentMap);
@@ -893,7 +901,7 @@ protected:
 	CvPlayerBitfield m_bfRevealed;
 	CvPlayerBitfield m_bfJammingActive;
 
-	FFastSmallFixedList<IDInfo, 4, true, c_eCiv5GameplayDLL > m_units;
+	VPArrayList<IDInfo> m_units;
 
 	IDInfo m_owningCity;
 	IDInfo m_owningCityOverride;
@@ -999,6 +1007,8 @@ protected:
 
 	CvArchaeologyData m_kArchaeologyData;
 
+	mutable PlotImplementation m_interface;
+
 	void verifyUnitValidPlotInternal(PlayerTypes eForSpecificPlayer, vector<TeamTypes>* pvAffectedTeams, bool bWakeUp);
 	void processArea(CvArea* pArea, int iChange);
 	void doImprovementUpgrade();
@@ -1011,12 +1021,6 @@ FDataStream& operator<<(FDataStream&, CvPlot* const&);
 FDataStream& operator>>(FDataStream&, const CvPlot*&);
 FDataStream& operator>>(FDataStream&, CvPlot*&);
 
-
-namespace FSerialization
-{
-void SyncPlots();
-void ClearPlotDeltas();
-}
 
 SYNC_ARCHIVE_BEGIN(CvPlot)
 SYNC_ARCHIVE_VAR(char, m_eFeatureType)
@@ -1052,6 +1056,16 @@ struct SPlotWithScore
 };
 FDataStream& operator<<(FDataStream&, const SPlotWithScore&);
 FDataStream& operator>>(FDataStream&, SPlotWithScore&);
+
+//best score first. Equal scores leave a heap in an order which depends on the standard library, so the plot index decides
+struct PlotHeapOrder
+{
+	bool operator()(const SPlotWithScore& a, const SPlotWithScore& b) const
+	{
+		return a.score != b.score ? a.score < b.score : a.pPlot->GetPlotIndex() > b.pPlot->GetPlotIndex();
+	}
+};
+typedef std::priority_queue<SPlotWithScore, std::vector<SPlotWithScore>, PlotHeapOrder> PlotHeap;
 
 struct SPlotWithTwoScoresL2
 {

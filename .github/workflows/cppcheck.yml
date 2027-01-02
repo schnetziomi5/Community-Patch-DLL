@@ -24,6 +24,8 @@ jobs:
           filters: |
             cpp-files:
               - 'CvGameCoreDLL_Expansion2/**'
+              - 'GameCoreInterface/**'
+              - 'GameCoreBridge32/**'
               - 'CvGameCoreDLLUtil/**'
               - 'CvGameDatabase/**'
               - 'CvLocalization/**'

@@ -16,12 +16,8 @@
 #include "CvGameCoreUtils.h"
 #include "CvInfos.h"
 
-#include "ICvDLLUserInterface.h"
-#include "CvEnumSerialization.h"
 
 #include "CvInfosSerializationHelper.h"
-// include after all other headers
-#include "LintFree.h"
 
 // Public Functions...
 //	--------------------------------------------------------------------------------
